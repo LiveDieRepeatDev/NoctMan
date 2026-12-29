@@ -1,0 +1,70 @@
+id = "caleb/pacman-updates"
+name = "Pacman Updates"
+version = "1.0.0"
+plugin_api = 48
+author = "caleb"
+license = "MIT"
+icon = "package"
+description = "Show pending pacman updates on the bar. Checks with checkupdates when the machine comes online and on a configurable interval of at least twice a day."
+dependencies = ["pacman-contrib"]
+tags = ["arch", "bar", "pacman", "system", "updates"]
+
+[[setting]]
+key = "check_interval_hours"
+type = "int"
+label_key = "settings.check_interval_hours.label"
+description_key = "settings.check_interval_hours.description"
+default = 12
+min = 1
+max = 12
+step = 1
+
+[[setting]]
+key = "notify_on_updates"
+type = "bool"
+label_key = "settings.notify_on_updates.label"
+description_key = "settings.notify_on_updates.description"
+default = false
+
+[[service]]
+id = "checker"
+entry = "service.luau"
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  description_key = "settings.glyph.description"
+  default = "package"
+
+  [[widget.setting]]
+  key = "show_count"
+  type = "bool"
+  label_key = "settings.show_count.label"
+  description_key = "settings.show_count.description"
+  default = true
+
+  [[widget.setting]]
+  key = "click_action"
+  type = "select"
+  label_key = "settings.click_action.label"
+  description_key = "settings.click_action.description"
+  default = "open_panel"
+  options = [
+    { value = "open_panel", label_key = "settings.click_action.options.open_panel" },
+    { value = "open_terminal", label_key = "settings.click_action.options.open_terminal" },
+    { value = "check_now", label_key = "settings.click_action.options.check_now" },
+  ]
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 420
+height = 520
+placement = "attached"
+position = "auto"
+open_near_click = true
