@@ -1,0 +1,4 @@
+[2026-12-29T10:01:00-0800] [ALPM] transaction started
+[2026-12-29T10:01:02-0800] [ALPM] upgraded linux (6.12.8.arch1-1 -> 6.12.9.arch1-1)
+[2026-12-29T10:01:03-0800] [ALPM] upgraded yay (12.4.2-1 -> 12.5.0-1)
+[2026-12-29T10:01:04-0800] [ALPM] transaction completed

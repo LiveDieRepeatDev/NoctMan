@@ -1,13 +1,13 @@
 id = "caleb/pacman-updates"
 name = "NoctMan"
-version = "1.0.0"
+version = "1.1.0"
 plugin_api = 48
 author = "caleb"
 license = "MIT"
 icon = "package"
-description = "Show pending pacman updates on the bar. Checks with checkupdates when the machine comes online and on a configurable interval of at least twice a day."
-dependencies = ["pacman-contrib"]
-tags = ["arch", "bar", "pacman", "system", "updates"]
+description = "Show pending pacman and AUR updates on the bar. Checks when the machine comes online, on a configurable interval of at least twice a day, and after pacman or yay finishes an update."
+dependencies = ["pacman-contrib", "yay"]
+tags = ["arch", "aur", "bar", "pacman", "system", "updates", "yay"]
 
 [[setting]]
 key = "check_interval_hours"
@@ -60,9 +60,48 @@ entry = "widget.luau"
     { value = "check_now", label_key = "settings.click_action.options.check_now" },
   ]
 
+[[widget]]
+id = "aur"
+entry = "aur-widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  description_key = "settings.aur_glyph.description"
+  default = "box"
+
+  [[widget.setting]]
+  key = "show_count"
+  type = "bool"
+  label_key = "settings.show_count.label"
+  description_key = "settings.aur_show_count.description"
+  default = true
+
+  [[widget.setting]]
+  key = "click_action"
+  type = "select"
+  label_key = "settings.click_action.label"
+  description_key = "settings.click_action.description"
+  default = "open_panel"
+  options = [
+    { value = "open_panel", label_key = "settings.click_action.options.open_panel" },
+    { value = "open_terminal", label_key = "settings.aur_click_action.options.open_terminal" },
+    { value = "check_now", label_key = "settings.click_action.options.check_now" },
+  ]
+
 [[panel]]
 id = "panel"
 entry = "panel.luau"
+width = 420
+height = 520
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+[[panel]]
+id = "aur-panel"
+entry = "aur-panel.luau"
 width = 420
 height = 520
 placement = "attached"
