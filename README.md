@@ -1,4 +1,4 @@
-# Pacman updates plugin for Noctalia Shell
+# NoctMan
 
 Bar widget that checks for pending Arch/pacman updates with `checkupdates` from `pacman-contrib`. Background checks never run `pacman -Sy` as root and never install or upgrade packages. The terminal action starts interactive `sudo pacman -Syu` so you can review and apply updates yourself.
 
@@ -86,7 +86,7 @@ Left-click the bar widget (unless you changed the click action) to open the pane
 - **Start pacman** — open the default terminal and run `sudo pacman -Syu`. Review the list, then confirm or cancel.
 - **Plugin settings** — open Noctalia’s settings page for this plugin (same interval key, plus notifications).
 
-The same interval can be set under Settings → Plugins, gear on Pacman Updates.
+The same interval can be set under Settings → Plugins, gear on NoctMan.
 
 IPC:
 

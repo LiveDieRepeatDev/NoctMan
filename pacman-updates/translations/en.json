@@ -1,5 +1,5 @@
 {
-  "title": "Pacman Updates",
+  "title": "NoctMan",
   "status.idle": "Waiting for the first check",
   "status.checking": "Checking for updates",
   "status.offline": "Offline — check deferred",
@@ -14,7 +14,7 @@
   "tooltip.checked": "Last check",
   "tooltip.interval": "Check interval",
   "tooltip.hint": "Hover shows the update count. Left click opens the panel.",
-  "panel.title": "Pacman updates",
+  "panel.title": "NoctMan",
   "panel.interval": "Check every",
   "panel.interval_hours": {
     "one": "{count} hour",
@@ -26,7 +26,7 @@
   "panel.packages": "Pending packages",
   "panel.none": "No pending packages",
   "panel.note": "Start pacman opens a terminal and runs sudo pacman -Syu. Review the list, then confirm or cancel. Nothing is upgraded unless you accept pacman's prompt.",
-  "notify.updates.title": "Pacman updates",
+  "notify.updates.title": "NoctMan",
   "notify.terminal_failed": "Could not open a terminal",
   "settings.check_interval_hours.label": "Check interval (hours)",
   "settings.check_interval_hours.description": "How often to check while online. Default 12 hours (twice a day). The plugin also checks when the machine gains internet.",
