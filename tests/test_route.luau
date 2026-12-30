@@ -1,6 +1,6 @@
 --!nonstrict
 
-local route = assert(dofile("../pacman-updates/lib/route.luau"))
+local route = assert(dofile("../NoctMan/lib/route.luau"))
 
 local failed = 0
 

@@ -1,10 +1,14 @@
+<p align="center">
+  <img src="noctman-logo.png" alt="NoctMan" width="180">
+</p>
+
 # NoctMan
 
 NoctMan is a Noctalia plugin that shows pending Arch updates on the bar. It never installs or upgrades packages on its own.
 
 Requires Noctalia plugin API 48 or newer (Noctalia v5.5.0+).
 
-The product name is **NoctMan**. Noctalia still identifies the plugin by the internal id `caleb/pacman-updates`. Config keys, widget types, and the plugin folder name below must stay exact.
+The product name is **NoctMan**. The plugin folder in this repository is `NoctMan`. Noctalia still identifies the plugin by the internal id `caleb/pacman-updates`. Config keys and widget types below must stay exact.
 
 ## What it does
 
@@ -32,14 +36,16 @@ sudo pacman -S pacman-contrib yay
 
 ## Install
 
-Clone this repository and copy the plugin folder into Noctalia’s local plugin directory. The folder name `pacman-updates` is the on-disk plugin directory and must stay exact:
+Clone this repository and copy the plugin folder into Noctalia’s local plugin directory:
 
 ```sh
 git clone https://github.com/calebwarta-dev/NoctMan.git
 cd NoctMan
 mkdir -p ~/.local/share/noctalia/plugins
-cp -a pacman-updates ~/.local/share/noctalia/plugins/pacman-updates
+cp -a NoctMan ~/.local/share/noctalia/plugins/NoctMan
 ```
+
+If you already have a checkout, run the `mkdir` and `cp` commands from the repository root, which contains the `NoctMan/` plugin folder.
 
 If `XDG_DATA_HOME` is set, use `$XDG_DATA_HOME/noctalia/plugins/` instead.
 
@@ -60,7 +66,7 @@ type = "caleb/pacman-updates:aur"
 end = ["noctman", "noctman-aur"]
 ```
 
-You can also point Noctalia at this checkout. The path must be the repository root, which contains the `pacman-updates` folder:
+You can also point Noctalia at this checkout. The path must be the repository root, which contains the `NoctMan` plugin folder:
 
 ```sh
 noctalia msg plugins source add noctman path /absolute/path/to/NoctMan
@@ -68,6 +74,8 @@ noctalia msg plugins enable caleb/pacman-updates
 ```
 
 Reload Noctalia, or run `noctalia msg config reload` if your build uses that command. Confirm with `noctalia msg plugins list`.
+
+Install with the copy or path-source steps above. A Noctalia git source looks up a plugin folder from the internal id, so it would look for `pacman-updates/` rather than `NoctMan/`.
 
 ## The two bar icons
 

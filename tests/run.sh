@@ -17,17 +17,17 @@ fi
 
 echo "== compile plugin scripts =="
 for f in \
-	"$ROOT/pacman-updates/service.luau" \
-	"$ROOT/pacman-updates/widget.luau" \
-	"$ROOT/pacman-updates/panel.luau" \
-	"$ROOT/pacman-updates/aur-widget.luau" \
-	"$ROOT/pacman-updates/aur-panel.luau" \
-	"$ROOT/pacman-updates/lib/parse.luau" \
-	"$ROOT/pacman-updates/lib/aur.luau" \
-	"$ROOT/pacman-updates/lib/activity.luau" \
-	"$ROOT/pacman-updates/lib/route.luau" \
-	"$ROOT/pacman-updates/lib/schedule.luau" \
-	"$ROOT/pacman-updates/lib/quote.luau"
+	"$ROOT/NoctMan/service.luau" \
+	"$ROOT/NoctMan/widget.luau" \
+	"$ROOT/NoctMan/panel.luau" \
+	"$ROOT/NoctMan/aur-widget.luau" \
+	"$ROOT/NoctMan/aur-panel.luau" \
+	"$ROOT/NoctMan/lib/parse.luau" \
+	"$ROOT/NoctMan/lib/aur.luau" \
+	"$ROOT/NoctMan/lib/activity.luau" \
+	"$ROOT/NoctMan/lib/route.luau" \
+	"$ROOT/NoctMan/lib/schedule.luau" \
+	"$ROOT/NoctMan/lib/quote.luau"
 do
 	"$LUAU_COMPILE" "$f" >/dev/null
 	echo "compiled $f"
@@ -66,18 +66,18 @@ cat > "$TMP/open-pacman-test.sh" <<EOF
 PATH="$TMP:\$PATH"
 export PATH
 # Same body as open-pacman.sh, but exit instead of exec'ing a login shell.
-$(sed '/^exec /d' "$ROOT/pacman-updates/open-pacman.sh")
+$(sed '/^exec /d' "$ROOT/NoctMan/open-pacman.sh")
 EOF
 chmod +x "$TMP/open-pacman-test.sh"
 OUT=$("$TMP/open-pacman-test.sh")
 echo "$OUT"
 echo "$OUT" | grep -q "MOCK_SUDO pacman -Syu"
 echo "$OUT" | grep -q "MOCK_PACMAN -Syu"
-if grep -E '^[[:space:]]*sudo pacman .*--noconfirm' "$ROOT/pacman-updates/open-pacman.sh"; then
+if grep -E '^[[:space:]]*sudo pacman .*--noconfirm' "$ROOT/NoctMan/open-pacman.sh"; then
 	echo "open-pacman.sh must not pass --noconfirm" >&2
 	exit 1
 fi
-grep -q '^sudo pacman -Syu$' "$ROOT/pacman-updates/open-pacman.sh"
+grep -q '^sudo pacman -Syu$' "$ROOT/NoctMan/open-pacman.sh"
 
 echo "== mock terminal yay action =="
 cat > "$TMP/yay" <<'EOF'
@@ -93,22 +93,22 @@ cat > "$TMP/open-yay-test.sh" <<EOF
 #!/bin/sh
 PATH="$TMP:\$PATH"
 export PATH
-$(sed '/^exec /d' "$ROOT/pacman-updates/open-yay.sh")
+$(sed '/^exec /d' "$ROOT/NoctMan/open-yay.sh")
 EOF
 chmod +x "$TMP/open-yay-test.sh"
 YAY_OUT=$("$TMP/open-yay-test.sh")
 echo "$YAY_OUT"
 echo "$YAY_OUT" | grep -q "MOCK_YAY -Sua"
-if grep -E '^[[:space:]]*yay .*--noconfirm' "$ROOT/pacman-updates/open-yay.sh"; then
+if grep -E '^[[:space:]]*yay .*--noconfirm' "$ROOT/NoctMan/open-yay.sh"; then
 	echo "open-yay.sh must not pass --noconfirm" >&2
 	exit 1
 fi
-grep -q '^yay -Sua$' "$ROOT/pacman-updates/open-yay.sh"
+grep -q '^yay -Sua$' "$ROOT/NoctMan/open-yay.sh"
 
 echo "== zero-count glyphs =="
 for widget in widget.luau aur-widget.luau; do
-	grep -q 'barWidget.setGlyph("square-check")' "$ROOT/pacman-updates/$widget"
-	if grep -n 'setText(showCount and "0"' "$ROOT/pacman-updates/$widget"; then
+	grep -q 'barWidget.setGlyph("square-check")' "$ROOT/NoctMan/$widget"
+	if grep -n 'setText(showCount and "0"' "$ROOT/NoctMan/$widget"; then
 		echo "$widget must not show a 0 count" >&2
 		exit 1
 	fi
@@ -117,7 +117,7 @@ done
 echo "== manifest =="
 python3 - <<PY
 import tomllib, pathlib, json
-root = pathlib.Path("$ROOT/pacman-updates")
+root = pathlib.Path("$ROOT/NoctMan")
 manifest = tomllib.loads((root / "plugin.toml").read_text())
 assert manifest["id"] == "caleb/pacman-updates"
 assert manifest["name"] == "NoctMan"
