@@ -105,6 +105,15 @@ if grep -E '^[[:space:]]*yay .*--noconfirm' "$ROOT/pacman-updates/open-yay.sh"; 
 fi
 grep -q '^yay -Sua$' "$ROOT/pacman-updates/open-yay.sh"
 
+echo "== zero-count glyphs =="
+for widget in widget.luau aur-widget.luau; do
+	grep -q 'barWidget.setGlyph("square-check")' "$ROOT/pacman-updates/$widget"
+	if grep -n 'setText(showCount and "0"' "$ROOT/pacman-updates/$widget"; then
+		echo "$widget must not show a 0 count" >&2
+		exit 1
+	fi
+done
+
 echo "== manifest =="
 python3 - <<PY
 import tomllib, pathlib, json
@@ -113,7 +122,7 @@ manifest = tomllib.loads((root / "plugin.toml").read_text())
 assert manifest["id"] == "caleb/pacman-updates"
 assert manifest["name"] == "NoctMan"
 assert manifest["plugin_api"] == 48
-assert manifest["version"] == "1.1.0"
+assert manifest["version"] == "1.1.1"
 assert any(w["id"] == "widget" for w in manifest["widget"])
 assert any(w["id"] == "aur" for w in manifest["widget"])
 assert any(s["id"] == "checker" for s in manifest["service"])

@@ -1,6 +1,6 @@
 id = "caleb/pacman-updates"
 name = "NoctMan"
-version = "1.1.0"
+version = "1.1.1"
 plugin_api = 48
 author = "caleb"
 license = "MIT"

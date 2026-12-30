@@ -11,6 +11,7 @@ Requires Noctalia plugin API 48 or newer (Noctalia v5.5.0+).
 
 - Shows a package glyph on the Noctalia bar for repo updates, with the update count when a check has finished.
 - Shows a second glyph for AUR updates, with its own count, hover tooltip, and panel.
+- When an icon’s update count is 0, the bar shows the `square-check` glyph (a box with a check inside) and does not show a 0. When updates are available, the count is shown as before.
 - Hover an applet to see the number of available updates, plus status, last check time, and interval.
 - Idle, checking, offline, up-to-date, and error states are distinct (glyph, color, and bar text).
 - Checks once when the machine gains internet connectivity.

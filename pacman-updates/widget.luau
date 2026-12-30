@@ -96,9 +96,10 @@ local function render()
 		barWidget.setGlyphColor("primary")
 		barWidget.setText(showCount and tostring(count) or "")
 	elseif phase == "ready" then
-		barWidget.setGlyph(glyph)
+		-- Zero updates: box with a check, and no 0 beside the glyph.
+		barWidget.setGlyph("square-check")
 		barWidget.setGlyphColor("on_surface")
-		barWidget.setText(showCount and "0" or "")
+		barWidget.setText("")
 	else
 		barWidget.setGlyph(glyph)
 		barWidget.setGlyphColor("on_surface")
