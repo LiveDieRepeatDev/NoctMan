@@ -28,13 +28,25 @@ local commit = selfupdate.parseCommit('{"sha":"6fb13f3fd9723999486b20eb734357f45
 assertEq(commit.sha, "6fb13f3fd9723999486b20eb734357f45c90aa2e", "parse commit sha")
 
 assertEq(selfupdate.isNewer({ version = "1.1.1" }, { version = "1.2.0", commit = "abc" }), true, "newer remote version")
-assertEq(selfupdate.isNewer({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "bbb" }), true, "same version newer commit")
-assertEq(selfupdate.isNewer({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "aaa" }), false, "same version and commit")
-assertEq(selfupdate.isNewer({ version = "1.2.0" }, { version = "1.2.0", commit = "bbb" }), false, "unknown local commit does not force an update")
+assertEq(selfupdate.isNewer({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "bbb" }), false, "same version different commit is not newer without ancestry")
+assertEq(selfupdate.isNewer({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "bbb", descendant = true }), true, "same version descendant commit is newer")
+assertEq(selfupdate.isNewer({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "aaa", descendant = true }), false, "same version and commit")
+assertEq(selfupdate.isNewer({ version = "1.2.0" }, { version = "1.2.0", commit = "bbb", descendant = true }), false, "unknown local commit does not force an update")
 assertEq(selfupdate.isNewer({ version = "1.2.0", commit = "aaa" }, { version = "1.1.1", commit = "6fb13f3" }), false, "older remote version is not newer")
 assertEq(selfupdate.isDowngrade("1.2.0", "1.1.1"), true, "1.1.1 is a downgrade from 1.2.0")
 assertEq(selfupdate.shouldInstall({ version = "1.2.0", commit = "aaa" }, { version = "1.1.1", commit = "6fb13f3" }), false, "do not install an older remote version")
 assertEq(selfupdate.shouldInstall({ version = "1.1.1" }, { version = "1.2.0", commit = "abc" }), true, "install a newer remote version")
+assertEq(selfupdate.shouldInstall({ version = "1.2.0", commit = "newer" }, { version = "1.2.0", commit = "older", descendant = false }), false, "same-version older commit is refused")
+assertEq(selfupdate.shouldInstall({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "zzz", descendant = false }), false, "same-version unrelated commit is refused")
+assertEq(selfupdate.shouldInstall({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "bbb", descendant = true }), true, "same-version descendant commit is installed")
+
+local ahead = selfupdate.parseCompare('{"status":"ahead","ahead_by":2,"behind_by":0}')
+assertEq(selfupdate.isDescendant(ahead), true, "compare status ahead is a descendant")
+local behind = selfupdate.parseCompare('{"status":"behind","ahead_by":0,"behind_by":3}')
+assertEq(selfupdate.isDescendant(behind), false, "compare status behind is an older commit")
+local diverged = selfupdate.parseCompare('{"status":"diverged","ahead_by":1,"behind_by":1}')
+assertEq(selfupdate.isDescendant(diverged), false, "compare status diverged is unrelated")
+assertEq(selfupdate.isDescendant(selfupdate.parseCompare('{"message":"Not Found"}')), false, "missing compare cannot prove ancestry")
 assertEq(selfupdate.CLONE_URL, "https://github.com/LiveDieRepeatDev/NoctMan.git", "clone url")
 
 if failed > 0 then

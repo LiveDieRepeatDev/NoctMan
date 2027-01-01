@@ -129,6 +129,29 @@ if [ -n "$INSTALLED_VERSION" ] && [ -n "$REMOTE_VERSION" ]; then
 		printf '%s\n' "Refusing to downgrade NoctMan from ${INSTALLED_VERSION} to ${REMOTE_VERSION}." >&2
 		exit 1
 	fi
+	if [ "$CMP" -eq 0 ]; then
+		INSTALLED_COMMIT=""
+		if [ -f "$DATA_DIR/installed-commit" ]; then
+			INSTALLED_COMMIT=$(tr -d '[:space:]' < "$DATA_DIR/installed-commit")
+		fi
+		if [ -z "$INSTALLED_COMMIT" ]; then
+			printf '%s\n' "Refusing same-version update: installed commit is unknown, so ancestry cannot be proven." >&2
+			exit 1
+		fi
+		COMPARE_JSON="$WORKDIR/compare.json"
+		COMPARE_URL="https://api.github.com/repos/LiveDieRepeatDev/NoctMan/compare/${INSTALLED_COMMIT}...${REF}"
+		if [ -n "${NOCTMAN_SELF_UPDATE_COMPARE:-}" ]; then
+			cp "$NOCTMAN_SELF_UPDATE_COMPARE" "$COMPARE_JSON"
+		elif ! download "$COMPARE_URL" "$COMPARE_JSON"; then
+			printf '%s\n' "Refusing same-version update: could not prove the remote commit is a descendant." >&2
+			exit 1
+		fi
+		STATUS=$(sed -n 's/.*"status"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$COMPARE_JSON" | head -n 1)
+		if [ "$STATUS" != "ahead" ]; then
+			printf '%s\n' "Refusing same-version update: remote commit is not a descendant of ${INSTALLED_COMMIT}." >&2
+			exit 1
+		fi
+	fi
 fi
 
 BACKUP="$DATA_DIR/self-update-backup"

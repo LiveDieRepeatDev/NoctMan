@@ -11,6 +11,7 @@ M.RELEASES_URL = "https://api.github.com/repos/LiveDieRepeatDev/NoctMan/releases
 M.COMMIT_URL = "https://api.github.com/repos/LiveDieRepeatDev/NoctMan/commits/main"
 M.PLUGIN_TOML_URL = "https://raw.githubusercontent.com/LiveDieRepeatDev/NoctMan/%s/NoctMan/plugin.toml"
 M.ARCHIVE_URL = "https://github.com/LiveDieRepeatDev/NoctMan/archive/%s.tar.gz"
+M.COMPARE_URL = "https://api.github.com/repos/LiveDieRepeatDev/NoctMan/compare/%s...%s"
 
 local function trim(s)
 	return (string.gsub(s or "", "^%s*(.-)%s*$", "%1"))
@@ -88,10 +89,43 @@ function M.parseCommit(body)
 	}
 end
 
+function M.parseCompare(body)
+	if type(body) ~= "string" then
+		return nil
+	end
+	local status = string.match(body, '"status"%s*:%s*"([^"]+)"')
+	if status == nil or status == "" then
+		return nil
+	end
+	return {
+		status = status,
+		aheadBy = tonumber(string.match(body, '"ahead_by"%s*:%s*(%d+)')),
+		behindBy = tonumber(string.match(body, '"behind_by"%s*:%s*(%d+)')),
+	}
+end
+
+-- GitHub compare base...head reports "ahead" when head is a descendant of base.
+function M.isDescendant(compare)
+	if type(compare) ~= "table" then
+		return false
+	end
+	if compare.status ~= "ahead" then
+		return false
+	end
+	if compare.behindBy ~= nil and compare.behindBy > 0 then
+		return false
+	end
+	if compare.aheadBy ~= nil and compare.aheadBy < 1 then
+		return false
+	end
+	return true
+end
+
 -- installed: { version, commit }
--- remote: { version, commit, kind, ref }
--- Newer means a higher plugin.toml version, or the same version with a
--- different recorded commit. An older remote version is never newer.
+-- remote: { version, commit, kind, ref, descendant }
+-- Newer means a higher plugin.toml version, or the same version when the
+-- remote commit is a proven descendant of the installed commit.
+-- A different commit is not enough. If ancestry cannot be proven, this is false.
 function M.isNewer(installed, remote)
 	if type(remote) ~= "table" then
 		return false
@@ -107,13 +141,16 @@ function M.isNewer(installed, remote)
 	end
 	local localCommit = installed ~= nil and installed.commit or nil
 	local remoteCommit = remote.commit or remote.sha
-	if type(remoteCommit) == "string" and remoteCommit ~= "" then
-		if type(localCommit) ~= "string" or localCommit == "" then
-			return false
-		end
-		return localCommit ~= remoteCommit
+	if type(localCommit) ~= "string" or localCommit == "" then
+		return false
 	end
-	return false
+	if type(remoteCommit) ~= "string" or remoteCommit == "" then
+		return false
+	end
+	if localCommit == remoteCommit then
+		return false
+	end
+	return remote.descendant == true
 end
 
 function M.isDowngrade(installedVersion, remoteVersion)
@@ -133,6 +170,10 @@ end
 
 function M.archiveUrl(ref)
 	return string.format(M.ARCHIVE_URL, ref)
+end
+
+function M.compareUrl(installedCommit, remoteCommit)
+	return string.format(M.COMPARE_URL, installedCommit, remoteCommit)
 end
 
 return M

@@ -230,6 +230,30 @@ fi
 grep -q '^version = "1.2.0"' "$DOWN/plugin/plugin.toml"
 rm -rf "$DOWN"
 
+echo "== refuse same-version older or unrelated commit =="
+SAME=$(mktemp -d)
+mkdir -p "$SAME/plugin" "$SAME/data" "$SAME/src/NoctMan-same/NoctMan"
+cp -a "$ROOT/NoctMan"/. "$SAME/plugin/"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.0"' > "$SAME/src/NoctMan-same/NoctMan/plugin.toml"
+tar -czf "$SAME/same.tar.gz" -C "$SAME/src" NoctMan-same
+printf '%s\n' "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" > "$SAME/data/installed-commit"
+printf '%s\n' '{"status":"behind","ahead_by":0,"behind_by":2}' > "$SAME/behind.json"
+if NOCTMAN_SELF_UPDATE_ARCHIVE="$SAME/same.tar.gz" NOCTMAN_SELF_UPDATE_COMPARE="$SAME/behind.json" \
+	sh "$ROOT/NoctMan/self-update.sh" "$SAME/plugin" "$SAME/data" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; then
+	echo "self-update must refuse a same-version older commit" >&2
+	rm -rf "$SAME"
+	exit 1
+fi
+printf '%s\n' '{"status":"diverged","ahead_by":1,"behind_by":1}' > "$SAME/diverged.json"
+if NOCTMAN_SELF_UPDATE_ARCHIVE="$SAME/same.tar.gz" NOCTMAN_SELF_UPDATE_COMPARE="$SAME/diverged.json" \
+	sh "$ROOT/NoctMan/self-update.sh" "$SAME/plugin" "$SAME/data" "cccccccccccccccccccccccccccccccccccccccc"; then
+	echo "self-update must refuse a same-version unrelated commit" >&2
+	rm -rf "$SAME"
+	exit 1
+fi
+grep -q '^version = "1.2.0"' "$SAME/plugin/plugin.toml"
+rm -rf "$SAME"
+
 echo "== manifest =="
 python3 - <<PY
 import tomllib, pathlib, json

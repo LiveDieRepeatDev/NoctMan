@@ -58,6 +58,7 @@ local updateSnapshot = {
 	remoteVersion = nil,
 	remoteRef = nil,
 	remoteCommit = nil,
+	remoteDescendant = false,
 	kind = nil,
 	error = nil,
 	checkedAtMs = nil,
@@ -450,6 +451,7 @@ local function finishRemote(remote)
 	updateSnapshot.remoteRef = remote.ref
 	updateSnapshot.remoteCommit = remote.commit or remote.sha
 	updateSnapshot.kind = remote.kind
+	updateSnapshot.remoteDescendant = remote.descendant == true
 	local installed = {
 		version = updateSnapshot.localVersion,
 		commit = installedCommit(),
@@ -462,6 +464,36 @@ local function finishRemote(remote)
 	setUpdatePhase("ready", nil)
 	if updateSnapshot.available then
 		applySelfUpdate()
+	end
+end
+
+local function finishRemoteAfterAncestry(remote)
+	local installedCommitSha = installedCommit()
+	local remoteCommit = remote.commit or remote.sha
+	local versionsMatch = selfupdate.compareVersion(remote.version, localVersion()) == 0
+	if not versionsMatch or installedCommitSha == nil or remoteCommit == nil or installedCommitSha == remoteCommit then
+		remote.descendant = false
+		finishRemote(remote)
+		return
+	end
+	local launched = noctalia.http({
+		url = selfupdate.compareUrl(installedCommitSha, remoteCommit),
+		method = "GET",
+		follow_redirects = true,
+		headers = githubHeaders(),
+	}, function(res)
+		if res == nil or res.ok ~= true then
+			-- Ancestry cannot be proven, so do not install.
+			remote.descendant = false
+			finishRemote(remote)
+			return
+		end
+		remote.descendant = selfupdate.isDescendant(selfupdate.parseCompare(res.body))
+		finishRemote(remote)
+	end)
+	if not launched then
+		remote.descendant = false
+		finishRemote(remote)
 	end
 end
 
@@ -479,7 +511,7 @@ local function fetchRemoteToml(remote, commitSha)
 		end
 		remote.version = selfupdate.parseVersion(res.body) or remote.version
 		remote.commit = commitSha or remote.commit
-		finishRemote(remote)
+		finishRemoteAfterAncestry(remote)
 	end)
 	if not launched then
 		selfUpdateChecking = false
@@ -573,6 +605,7 @@ applySelfUpdate = function()
 		version = updateSnapshot.remoteVersion,
 		commit = updateSnapshot.remoteCommit,
 		ref = updateSnapshot.remoteRef,
+		descendant = updateSnapshot.remoteDescendant == true,
 	}
 	if not selfupdate.shouldInstall(installed, remote) then
 		updateSnapshot.available = false

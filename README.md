@@ -132,7 +132,7 @@ On the same occasions NoctMan checks for package updates — when the machine co
 
 1. NoctMan looks up the latest release. If that repository has no release, it uses the latest commit on `main`.
 2. It reads the remote `plugin.toml` version and compares it with the installed version.
-3. The remote copy is newer when its version is higher, or when the versions match and the recorded commit differs. An older remote version is never installed.
+3. The remote copy is newer when its version is higher, or when the versions match and the remote commit is a descendant of the installed commit. A different commit is not enough. If ancestry cannot be proven, NoctMan does not install. An older remote version is never installed.
 4. If a newer copy is available and the plugin directory is writable, `self-update.sh` downloads `https://github.com/LiveDieRepeatDev/NoctMan/archive/<ref>.tar.gz`, checks that the archive is the NoctMan plugin (`caleb/pacman-updates`), copies the files into the installed plugin directory, and keeps a backup under the plugin data directory.
 5. NoctMan then notifies you that Noctalia needs a reload to load the new files.
 
