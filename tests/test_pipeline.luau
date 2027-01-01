@@ -49,7 +49,31 @@ assertEq(pipeline.shouldRetryAur({
 	aurOk = false,
 	aurFailed = true,
 	aurError = "yay timed out",
+	attempts = 0,
+	nowMs = 1000,
+	nextRetryMs = 1000,
 }), true, "failed yay retries after pacman succeeded")
+assertEq(pipeline.aurRetryDelayMs(1), 30000, "first aur retry waits 30s")
+assertEq(pipeline.aurRetryDelayMs(2), 60000, "second aur retry waits 60s")
+assertEq(pipeline.aurRetryDelayMs(3), 120000, "third aur retry waits 120s")
+assertEq(pipeline.shouldRetryAur({
+	busy = false,
+	pacmanOk = true,
+	aurFailed = true,
+	aurError = "yay timed out",
+	attempts = 0,
+	nowMs = 1000,
+	nextRetryMs = 31000,
+}), false, "aur retry waits for the backoff")
+assertEq(pipeline.shouldRetryAur({
+	busy = false,
+	pacmanOk = true,
+	aurFailed = true,
+	aurError = "yay timed out",
+	attempts = 3,
+	nowMs = 999999,
+	nextRetryMs = 0,
+}), false, "aur retry stops after the attempt limit")
 assertEq(pipeline.startAurRetry(retry), "yay", "aur retry starts yay without a new pacman check")
 assertEq(retry.pacman, "done", "aur retry keeps pacman finished first")
 assertEq(pipeline.shouldRetryAur({

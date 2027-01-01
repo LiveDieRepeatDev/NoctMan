@@ -67,6 +67,8 @@ local updateSnapshot = {
 
 local lastSuccessMs = nil
 local aurRetry = false
+local aurRetryAttempts = 0
+local aurRetryAtMs = nil
 local lastOnline = false
 local probing = false
 local deferred = false
@@ -314,14 +316,25 @@ local function finishAurCheck(result)
 		aurSnapshot.online = true
 		setAurPhase("ready", nil)
 		aurRetry = false
+		aurRetryAttempts = 0
+		aurRetryAtMs = nil
 		maybeNotifyAur(result.count)
 	else
-		aurRetry = pipeline.shouldRetryAur({
+		local retryable = pipeline.shouldRetryAur({
 			pacmanOk = lastPacmanResult ~= nil and lastPacmanResult.ok == true,
 			aurOk = false,
 			aurFailed = true,
 			aurError = result.error,
+			attempts = aurRetryAttempts,
 		})
+		if retryable then
+			aurRetryAttempts = aurRetryAttempts + 1
+			aurRetryAtMs = noctalia.nowMs() + pipeline.aurRetryDelayMs(aurRetryAttempts)
+			aurRetry = true
+		else
+			aurRetry = false
+			aurRetryAtMs = nil
+		end
 		if aurSnapshot.online then
 			setAurPhase("error", result.error)
 		else
@@ -434,6 +447,9 @@ local function considerChecks(becameOnline)
 	end
 	if should then
 		forceNext = false
+		aurRetry = false
+		aurRetryAttempts = 0
+		aurRetryAtMs = nil
 		noctalia.log("noctman check: " .. reason .. " (pacman, then yay)")
 		runChecks()
 		-- Same occasions as the package check: look for a newer NoctMan and
@@ -445,6 +461,9 @@ local function considerChecks(becameOnline)
 		aurOk = aurSnapshot.phase == "ready",
 		aurFailed = aurRetry,
 		aurError = aurSnapshot.error,
+		attempts = aurRetryAttempts - 1,
+		nowMs = noctalia.nowMs(),
+		nextRetryMs = aurRetryAtMs,
 	}) then
 		if pipeline.startAurRetry(checkPipeline) == "yay" then
 			noctalia.log("noctman check: retrying yay after pacman succeeded")
