@@ -1,7 +1,8 @@
 #!/bin/sh
-# Opened from the bar/panel terminal action. Starts an interactive full upgrade
-# so the user can review the package list and confirm or decline. Pacman keeps
-# its default confirmation prompt; the upgrade runs only if the user accepts it.
+# Opened from the panel. Starts an interactive pacman upgrade of the selected
+# packages so the user can review the list and confirm or decline. Pacman keeps
+# its default confirmation prompt; nothing is upgraded unless the user accepts.
+# Never passes --noconfirm.
 
 if ! command -v pacman >/dev/null 2>&1; then
 	printf '%s\n' "pacman is not available on PATH."
@@ -13,11 +14,26 @@ if ! command -v sudo >/dev/null 2>&1; then
 	exec "${SHELL:-/bin/bash}" -l
 fi
 
-printf '%s\n' "Starting interactive pacman. Review the package list, then confirm or cancel."
+if [ "$#" -eq 0 ]; then
+	printf '%s\n' "No packages selected. Nothing to upgrade."
+	exec "${SHELL:-/bin/bash}" -l
+fi
+
+for name in "$@"; do
+	case "$name" in
+		""|-*|*[!A-Za-z0-9@._+:-]*)
+			printf '%s\n' "Refusing unsafe package name: $name"
+			exec "${SHELL:-/bin/bash}" -l
+			;;
+	esac
+done
+
+printf '%s\n' "Starting interactive pacman for the selected packages."
+printf '%s\n' "Review the list, then confirm or cancel."
 printf '%s\n' "Nothing is upgraded unless you accept pacman's prompt."
 printf '%s\n' ""
 
-sudo pacman -Syu
+sudo pacman -Sy -- "$@"
 status=$?
 
 printf '%s\n' ""

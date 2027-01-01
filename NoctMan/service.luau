@@ -1,25 +1,34 @@
 --!nonstrict
 -- Headless checker: connectivity watch, twice-daily (or more frequent) checks,
--- checkupdates for the pacman icon, and yay -Qu minus pacman packages for the
--- AUR icon. Rechecks both icons after pacman or yay finishes an update.
+-- checkupdates for pacman, then yay -Qu minus pacman packages for AUR.
+-- Checks are sequential: the yay check starts only after the pacman check
+-- finishes, including startup, the scheduled interval, and the recheck after
+-- pacman or yay finishes an update.
 -- Never runs pacman -Sy as root and never installs or upgrades packages.
+-- Self-update only checks GitHub; applying an update is user-started.
 
 local parse = require("./lib/parse.luau")
 local aur = require("./lib/aur.luau")
 local route = require("./lib/route.luau")
 local schedule = require("./lib/schedule.luau")
 local activity = require("./lib/activity.luau")
+local pipeline = require("./lib/pipeline.luau")
+local selfupdate = require("./lib/selfupdate.luau")
 
 local STATE_KEY = "pacman_updates"
 local REQUEST_KEY = "pacman_request"
 local AUR_STATE_KEY = "aur_updates"
 local AUR_REQUEST_KEY = "aur_request"
+local UPDATE_STATE_KEY = "noctman_self_update"
 local DATA_FILE = "runtime.json"
 local AUR_DATA_FILE = "runtime-aur.json"
+local UPDATE_DATA_FILE = "self-update.json"
+local COMMIT_FILE = "installed-commit"
 local PROBE_URL = "https://archlinux.org"
 local TICK_MS = 15000
 local CHECK_TIMEOUT_MS = 60000
-local AUR_TIMEOUT_MS = 90000
+local AUR_TIMEOUT_MS = 60000
+local SELF_UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000
 
 local snapshot = {
 	phase = "idle",
@@ -41,22 +50,34 @@ local aurSnapshot = {
 	intervalHours = schedule.DEFAULT_HOURS,
 }
 
+local updateSnapshot = {
+	phase = "idle",
+	available = false,
+	localVersion = nil,
+	remoteVersion = nil,
+	remoteRef = nil,
+	remoteCommit = nil,
+	kind = nil,
+	error = nil,
+	checkedAtMs = nil,
+}
+
 local lastSuccessMs = nil
-local aurLastSuccessMs = nil
 local lastOnline = false
-local checking = false
-local aurChecking = false
 local probing = false
 local deferred = false
-local aurDeferred = false
 local forceNext = false
-local aurForceNext = false
 local lastRequestNonce = 0
 local lastAurRequestNonce = 0
 local lastPublishedCount = 0
 local lastAurPublishedCount = 0
 local activityState = nil
 local pendingUpdateRecheck = false
+local checkPipeline = pipeline.new()
+local lastPacmanResult = nil
+local lastSelfUpdateCheckMs = nil
+local selfUpdateChecking = false
+local applyingUpdate = false
 
 local function dataPath(fileName)
 	local dir = noctalia.pluginDataDir()
@@ -102,6 +123,17 @@ local function persistAur()
 	end
 end
 
+local function persistUpdate()
+	local path = dataPath(UPDATE_DATA_FILE)
+	if path == nil then
+		return
+	end
+	local encoded = noctalia.json.encode(updateSnapshot)
+	if encoded ~= nil then
+		noctalia.writeFile(path, encoded)
+	end
+end
+
 local function publish()
 	noctalia.state.set(STATE_KEY, snapshot)
 	persist()
@@ -110,6 +142,11 @@ end
 local function publishAur()
 	noctalia.state.set(AUR_STATE_KEY, aurSnapshot)
 	persistAur()
+end
+
+local function publishUpdate()
+	noctalia.state.set(UPDATE_STATE_KEY, updateSnapshot)
+	persistUpdate()
 end
 
 local function setPhase(phase, err)
@@ -122,6 +159,12 @@ local function setAurPhase(phase, err)
 	aurSnapshot.phase = phase
 	aurSnapshot.error = err
 	publishAur()
+end
+
+local function setUpdatePhase(phase, err)
+	updateSnapshot.phase = phase
+	updateSnapshot.error = err
+	publishUpdate()
 end
 
 local function loadPersistedFile(fileName, target, setLastSuccess, setLastCount)
@@ -199,8 +242,46 @@ local function maybeNotifyAur(newCount)
 	lastAurPublishedCount = newCount
 end
 
+local function localVersion()
+	local dir = noctalia.pluginDir()
+	if dir == nil then
+		return nil
+	end
+	return selfupdate.parseVersion(noctalia.readFile(dir .. "/plugin.toml"))
+end
+
+local function installedCommit()
+	local path = dataPath(COMMIT_FILE)
+	if path ~= nil then
+		local raw = noctalia.readFile(path)
+		if raw ~= nil then
+			local sha = string.match(raw, "([0-9a-f]+)")
+			if sha ~= nil then
+				return sha
+			end
+		end
+	end
+	local dir = noctalia.pluginDir()
+	if dir ~= nil then
+		local raw = noctalia.readFile(dir .. "/.noctman-commit")
+		if raw ~= nil then
+			return string.match(raw, "([0-9a-f]+)")
+		end
+	end
+	return nil
+end
+
+local function recordCommit(sha)
+	if type(sha) ~= "string" or sha == "" then
+		return
+	end
+	local path = dataPath(COMMIT_FILE)
+	if path ~= nil then
+		noctalia.writeFile(path, sha .. "\n")
+	end
+end
+
 local function finishCheck(result)
-	checking = false
 	if result.ok then
 		snapshot.packages = result.packages
 		snapshot.count = result.count
@@ -221,13 +302,11 @@ local function finishCheck(result)
 end
 
 local function finishAurCheck(result)
-	aurChecking = false
 	if result.ok then
 		aurSnapshot.packages = result.packages
 		aurSnapshot.count = result.count
 		aurSnapshot.checkedAtMs = noctalia.nowMs()
-		aurLastSuccessMs = aurSnapshot.checkedAtMs
-		aurDeferred = false
+		deferred = false
 		aurSnapshot.online = true
 		setAurPhase("ready", nil)
 		maybeNotifyAur(result.count)
@@ -235,81 +314,95 @@ local function finishAurCheck(result)
 		if aurSnapshot.online then
 			setAurPhase("error", result.error)
 		else
-			aurDeferred = true
+			deferred = true
 			setAurPhase("offline", nil)
 		end
 	end
 end
 
-local function runCheck()
-	if checking then
+local function finishCycle()
+	pipeline.yayFinished(checkPipeline)
+	if pendingUpdateRecheck then
+		pendingUpdateRecheck = false
+		forceNext = true
+	end
+end
+
+local runAurCheck
+
+local function startAurCheck()
+	local nextStep = pipeline.pacmanFinished(checkPipeline)
+	if nextStep ~= "yay" then
+		return
+	end
+	runAurCheck()
+end
+
+runAurCheck = function()
+	if not noctalia.commandExists("yay") then
+		finishAurCheck({ ok = false, error = "yay not found; install yay", packages = {}, count = 0 })
+		finishCycle()
+		return
+	end
+	if lastPacmanResult == nil or lastPacmanResult.ok ~= true then
+		local err = "could not list pacman updates to exclude from the AUR list"
+		if lastPacmanResult ~= nil and lastPacmanResult.error ~= nil then
+			err = lastPacmanResult.error
+		end
+		finishAurCheck({ ok = false, error = err, packages = {}, count = 0 })
+		finishCycle()
+		return
+	end
+	setAurPhase("checking", nil)
+	local launchedYay = noctalia.runAsync({ "yay", "-Qu", "--color", "never" }, function(yayRaw)
+		local yayResult = aur.interpret(
+			yayRaw.exitCode,
+			yayRaw.stdout,
+			yayRaw.stderr,
+			yayRaw.timedOut,
+			yayRaw.stdoutTruncated
+		)
+		finishAurCheck(aur.filterResult(yayResult, lastPacmanResult))
+		finishCycle()
+	end, AUR_TIMEOUT_MS)
+	if not launchedYay then
+		finishAurCheck({ ok = false, error = "could not start yay", packages = {}, count = 0 })
+		finishCycle()
+	end
+end
+
+local function runChecks()
+	if pipeline.busy(checkPipeline) then
+		return
+	end
+	if pipeline.start(checkPipeline) ~= "pacman" then
 		return
 	end
 	if not noctalia.commandExists("checkupdates") then
-		checking = false
-		setPhase("error", "checkupdates not found; install pacman-contrib")
+		lastPacmanResult = { ok = false, error = "checkupdates not found; install pacman-contrib", packages = {}, count = 0 }
+		finishCheck(lastPacmanResult)
+		startAurCheck()
 		return
 	end
-	checking = true
 	setPhase("checking", nil)
+	setAurPhase("checking", nil)
 	local launched = noctalia.runAsync({ "checkupdates" }, function(result)
-		finishCheck(parse.interpret(result.exitCode, result.stdout, result.stderr, result.timedOut, result.stdoutTruncated))
+		lastPacmanResult = parse.interpret(result.exitCode, result.stdout, result.stderr, result.timedOut, result.stdoutTruncated)
+		finishCheck(lastPacmanResult)
+		-- Yay starts only after the pacman check callback has finished.
+		startAurCheck()
 	end, CHECK_TIMEOUT_MS)
 	if not launched then
-		checking = false
-		setPhase("error", "could not start checkupdates")
+		lastPacmanResult = { ok = false, error = "could not start checkupdates", packages = {}, count = 0 }
+		finishCheck(lastPacmanResult)
+		startAurCheck()
 	end
 end
 
-local function runAurCheck()
-	if aurChecking then
-		return
-	end
-	if not noctalia.commandExists("yay") then
-		aurChecking = false
-		setAurPhase("error", "yay not found; install yay")
-		return
-	end
-	if not noctalia.commandExists("checkupdates") then
-		aurChecking = false
-		setAurPhase("error", "checkupdates not found; install pacman-contrib")
-		return
-	end
-	aurChecking = true
-	setAurPhase("checking", nil)
-	local launchedPacman = noctalia.runAsync({ "checkupdates" }, function(pacmanRaw)
-		local pacmanResult = parse.interpret(
-			pacmanRaw.exitCode,
-			pacmanRaw.stdout,
-			pacmanRaw.stderr,
-			pacmanRaw.timedOut,
-			pacmanRaw.stdoutTruncated
-		)
-		local launchedYay = noctalia.runAsync({ "yay", "-Qu", "--color", "never" }, function(yayRaw)
-			local yayResult = aur.interpret(
-				yayRaw.exitCode,
-				yayRaw.stdout,
-				yayRaw.stderr,
-				yayRaw.timedOut,
-				yayRaw.stdoutTruncated
-			)
-			finishAurCheck(aur.filterResult(yayResult, pacmanResult))
-		end, AUR_TIMEOUT_MS)
-		if not launchedYay then
-			aurChecking = false
-			setAurPhase("error", "could not start yay")
-		end
-	end, CHECK_TIMEOUT_MS)
-	if not launchedPacman then
-		aurChecking = false
-		setAurPhase("error", "could not start checkupdates")
-	end
-end
-
-local function considerCheck(becameOnline)
+local function considerChecks(becameOnline)
 	local should, reason = schedule.shouldCheck({
 		online = snapshot.online,
-		checking = checking,
+		checking = pipeline.busy(checkPipeline),
 		force = forceNext,
 		becameOnline = becameOnline or deferred,
 		lastSuccessMs = lastSuccessMs,
@@ -321,54 +414,198 @@ local function considerCheck(becameOnline)
 		if snapshot.phase ~= "checking" then
 			setPhase("offline", nil)
 		end
-		return
-	end
-	if should then
-		forceNext = false
-		noctalia.log("pacman-updates check: " .. reason)
-		runCheck()
-	end
-end
-
-local function considerAurCheck(becameOnline)
-	local should, reason = schedule.shouldCheck({
-		online = aurSnapshot.online,
-		checking = aurChecking,
-		force = aurForceNext,
-		becameOnline = becameOnline or aurDeferred,
-		lastSuccessMs = aurLastSuccessMs,
-		nowMs = noctalia.nowMs(),
-		intervalMs = schedule.intervalMs(aurSnapshot.intervalHours),
-	})
-	if not aurSnapshot.online then
-		aurDeferred = true
 		if aurSnapshot.phase ~= "checking" then
 			setAurPhase("offline", nil)
 		end
 		return
 	end
 	if should then
-		aurForceNext = false
-		noctalia.log("aur-updates check: " .. reason)
-		runAurCheck()
+		forceNext = false
+		noctalia.log("noctman check: " .. reason .. " (pacman, then yay)")
+		runChecks()
 	end
 end
 
-local function considerBoth(becameOnline)
-	considerCheck(becameOnline)
-	considerAurCheck(becameOnline)
+local function githubHeaders()
+	return {
+		"Accept: application/vnd.github+json",
+		"User-Agent: NoctMan",
+	}
+end
+
+local function finishRemote(remote)
+	selfUpdateChecking = false
+	lastSelfUpdateCheckMs = noctalia.nowMs()
+	updateSnapshot.checkedAtMs = lastSelfUpdateCheckMs
+	updateSnapshot.localVersion = localVersion()
+	updateSnapshot.remoteVersion = remote.version
+	updateSnapshot.remoteRef = remote.ref
+	updateSnapshot.remoteCommit = remote.commit or remote.sha
+	updateSnapshot.kind = remote.kind
+	local installed = {
+		version = updateSnapshot.localVersion,
+		commit = installedCommit(),
+	}
+	if installed.commit == nil and remote.commit ~= nil and selfupdate.compareVersion(remote.version, installed.version) == 0 then
+		recordCommit(remote.commit)
+		installed.commit = remote.commit
+	end
+	updateSnapshot.available = selfupdate.isNewer(installed, remote)
+	setUpdatePhase("ready", nil)
+end
+
+local function fetchRemoteToml(remote, commitSha)
+	local launched = noctalia.http({
+		url = selfupdate.tomlUrl(remote.ref),
+		method = "GET",
+		follow_redirects = true,
+		headers = githubHeaders(),
+	}, function(res)
+		if res == nil or res.ok ~= true then
+			selfUpdateChecking = false
+			setUpdatePhase("error", "could not read remote plugin.toml")
+			return
+		end
+		remote.version = selfupdate.parseVersion(res.body) or remote.version
+		remote.commit = commitSha or remote.commit
+		finishRemote(remote)
+	end)
+	if not launched then
+		selfUpdateChecking = false
+		setUpdatePhase("error", "could not start the NoctMan version request")
+	end
+end
+
+local function fetchMainCommit(remote)
+	local launched = noctalia.http({
+		url = selfupdate.COMMIT_URL,
+		method = "GET",
+		follow_redirects = true,
+		headers = githubHeaders(),
+	}, function(res)
+		if res == nil or res.ok ~= true then
+			selfUpdateChecking = false
+			setUpdatePhase("error", "could not read the latest NoctMan commit")
+			return
+		end
+		local parsed = selfupdate.parseCommit(res.body)
+		if parsed == nil then
+			selfUpdateChecking = false
+			setUpdatePhase("error", "GitHub did not return a NoctMan commit")
+			return
+		end
+		if remote == nil then
+			remote = parsed
+		else
+			remote.commit = parsed.sha
+			if remote.kind ~= "release" then
+				remote.ref = parsed.sha
+				remote.sha = parsed.sha
+			end
+		end
+		fetchRemoteToml(remote, parsed.sha)
+	end)
+	if not launched then
+		selfUpdateChecking = false
+		setUpdatePhase("error", "could not start the NoctMan commit request")
+	end
+end
+
+local function checkSelfUpdate(force)
+	if selfUpdateChecking or applyingUpdate then
+		return
+	end
+	if not snapshot.online then
+		return
+	end
+	if not force and lastSelfUpdateCheckMs ~= nil then
+		if (noctalia.nowMs() - lastSelfUpdateCheckMs) < SELF_UPDATE_INTERVAL_MS then
+			return
+		end
+	end
+	selfUpdateChecking = true
+	setUpdatePhase("checking", nil)
+	local launched = noctalia.http({
+		url = selfupdate.RELEASES_URL,
+		method = "GET",
+		follow_redirects = true,
+		headers = githubHeaders(),
+	}, function(res)
+		if res ~= nil and res.ok == true then
+			local release = selfupdate.parseRelease(res.body)
+			if release ~= nil then
+				fetchMainCommit(release)
+				return
+			end
+		end
+		-- No published release: follow the latest commit on main.
+		fetchMainCommit(nil)
+	end)
+	if not launched then
+		selfUpdateChecking = false
+		setUpdatePhase("error", "could not start the NoctMan release request")
+	end
+end
+
+local function applySelfUpdate()
+	if applyingUpdate then
+		return
+	end
+	if updateSnapshot.available ~= true or updateSnapshot.remoteRef == nil then
+		setUpdatePhase("error", "no newer NoctMan release or commit is available")
+		return
+	end
+	local pluginDir = noctalia.pluginDir()
+	local dataDir = noctalia.pluginDataDir()
+	if pluginDir == nil or dataDir == nil then
+		setUpdatePhase("error", "could not find the installed plugin directory")
+		return
+	end
+	applyingUpdate = true
+	setUpdatePhase("updating", nil)
+	local script = pluginDir .. "/self-update.sh"
+	local launched = noctalia.runAsync({
+		"sh",
+		script,
+		pluginDir,
+		dataDir,
+		updateSnapshot.remoteRef,
+	}, function(result)
+		applyingUpdate = false
+		if result.timedOut then
+			setUpdatePhase("error", "NoctMan self-update timed out")
+			return
+		end
+		if result.exitCode ~= 0 then
+			local err = result.stderr
+			if err == nil or err == "" then
+				err = "NoctMan self-update failed"
+			end
+			setUpdatePhase("error", err)
+			return
+		end
+		if updateSnapshot.remoteCommit ~= nil then
+			recordCommit(updateSnapshot.remoteCommit)
+		end
+		updateSnapshot.available = false
+		updateSnapshot.localVersion = localVersion()
+		setUpdatePhase("updated", nil)
+		noctalia.notify(noctalia.tr("title"), noctalia.tr("notify.self_update_done"))
+	end, 60000)
+	if not launched then
+		applyingUpdate = false
+		setUpdatePhase("error", "could not start the NoctMan self-update script")
+	end
 end
 
 local function recheckAfterUpdate()
 	forceNext = true
-	aurForceNext = true
 	pendingUpdateRecheck = false
-	noctalia.log("pacman or yay finished an update; rechecking both icons")
-	if snapshot.online or aurSnapshot.online then
-		considerBoth(false)
+	noctalia.log("pacman or yay finished an update; rechecking pacman, then yay")
+	if snapshot.online then
+		considerChecks(false)
 	else
 		deferred = true
-		aurDeferred = true
 		probeConnectivity()
 	end
 end
@@ -382,12 +619,12 @@ local function watchPackageActivity()
 	})
 	activityState = nextState
 	if finished then
-		if checking or aurChecking then
+		if pipeline.busy(checkPipeline) then
 			pendingUpdateRecheck = true
 		else
 			recheckAfterUpdate()
 		end
-	elseif pendingUpdateRecheck and not checking and not aurChecking then
+	elseif pendingUpdateRecheck and not pipeline.busy(checkPipeline) then
 		recheckAfterUpdate()
 	end
 end
@@ -399,16 +636,16 @@ local function setOnline(online)
 	aurSnapshot.online = online
 	if not online then
 		deferred = true
-		aurDeferred = true
-		if not checking then
+		if snapshot.phase ~= "checking" then
 			setPhase("offline", nil)
 		end
-		if not aurChecking then
+		if aurSnapshot.phase ~= "checking" then
 			setAurPhase("offline", nil)
 		end
 		return
 	end
-	considerBoth(becameOnline)
+	considerChecks(becameOnline)
+	checkSelfUpdate(false)
 end
 
 function probeConnectivity()
@@ -446,14 +683,19 @@ local function handleRequest(value)
 	if value.action == "check" then
 		forceNext = true
 		if snapshot.online then
-			considerCheck(false)
+			considerChecks(false)
 		else
 			deferred = true
 			probeConnectivity()
 		end
+		checkSelfUpdate(true)
 	elseif value.action == "set_interval" then
 		applyInterval(value.hours)
-		considerBoth(false)
+		considerChecks(false)
+	elseif value.action == "check_self_update" then
+		checkSelfUpdate(true)
+	elseif value.action == "apply_self_update" then
+		applySelfUpdate()
 	end
 end
 
@@ -467,16 +709,9 @@ local function handleAurRequest(value)
 	end
 	lastAurRequestNonce = nonce
 	if value.action == "check" then
-		aurForceNext = true
-		if aurSnapshot.online then
-			considerAurCheck(false)
-		else
-			aurDeferred = true
-			probeConnectivity()
-		end
+		handleRequest({ nonce = lastRequestNonce + 1, action = "check" })
 	elseif value.action == "set_interval" then
-		applyInterval(value.hours)
-		considerBoth(false)
+		handleRequest({ nonce = lastRequestNonce + 1, action = "set_interval", hours = value.hours })
 	end
 end
 
@@ -485,11 +720,33 @@ loadPersistedFile(DATA_FILE, snapshot, function(ms)
 end, function(count)
 	lastPublishedCount = count
 end)
-loadPersistedFile(AUR_DATA_FILE, aurSnapshot, function(ms)
-	aurLastSuccessMs = ms
+loadPersistedFile(AUR_DATA_FILE, aurSnapshot, function(_ms)
 end, function(count)
 	lastAurPublishedCount = count
 end)
+
+do
+	local path = dataPath(UPDATE_DATA_FILE)
+	if path ~= nil then
+		local raw = noctalia.readFile(path)
+		if raw ~= nil and raw ~= "" then
+			local decoded = noctalia.json.decode(raw)
+			if type(decoded) == "table" then
+				updateSnapshot.available = decoded.available == true
+				updateSnapshot.localVersion = decoded.localVersion
+				updateSnapshot.remoteVersion = decoded.remoteVersion
+				updateSnapshot.remoteRef = decoded.remoteRef
+				updateSnapshot.remoteCommit = decoded.remoteCommit
+				updateSnapshot.kind = decoded.kind
+				updateSnapshot.checkedAtMs = decoded.checkedAtMs
+				if decoded.phase == "ready" or decoded.phase == "error" or decoded.phase == "updated" then
+					updateSnapshot.phase = decoded.phase
+					updateSnapshot.error = decoded.error
+				end
+			end
+		end
+	end
+end
 
 snapshot.intervalHours = configuredInterval()
 aurSnapshot.intervalHours = snapshot.intervalHours
@@ -507,11 +764,14 @@ do
 	end
 end
 
+updateSnapshot.localVersion = localVersion()
+
 noctalia.state.watch(REQUEST_KEY, handleRequest)
 noctalia.state.watch(AUR_REQUEST_KEY, handleAurRequest)
 noctalia.setUpdateInterval(TICK_MS)
 publish()
 publishAur()
+publishUpdate()
 watchPackageActivity()
 probeConnectivity()
 
@@ -519,31 +779,30 @@ function update()
 	watchPackageActivity()
 	probeConnectivity()
 	if snapshot.online then
-		considerCheck(false)
-	end
-	if aurSnapshot.online then
-		considerAurCheck(false)
+		considerChecks(false)
+		checkSelfUpdate(false)
 	end
 end
 
 function onConfigChanged()
 	applyInterval(configuredInterval())
-	considerBoth(false)
+	considerChecks(false)
 end
 
 function onResume()
 	deferred = true
-	aurDeferred = true
 	lastOnline = false
 	probeConnectivity()
 end
 
 function onIpc(event, payload)
-	if event == "check" then
+	if event == "check" or event == "check_aur" then
 		handleRequest({ nonce = lastRequestNonce + 1, action = "check" })
-	elseif event == "check_aur" then
-		handleAurRequest({ nonce = lastAurRequestNonce + 1, action = "check" })
 	elseif event == "set_interval" then
 		handleRequest({ nonce = lastRequestNonce + 1, action = "set_interval", hours = payload })
+	elseif event == "check_self_update" then
+		handleRequest({ nonce = lastRequestNonce + 1, action = "check_self_update" })
+	elseif event == "apply_self_update" then
+		handleRequest({ nonce = lastRequestNonce + 1, action = "apply_self_update" })
 	end
 end

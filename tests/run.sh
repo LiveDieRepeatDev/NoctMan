@@ -20,14 +20,17 @@ for f in \
 	"$ROOT/NoctMan/service.luau" \
 	"$ROOT/NoctMan/widget.luau" \
 	"$ROOT/NoctMan/panel.luau" \
-	"$ROOT/NoctMan/aur-widget.luau" \
-	"$ROOT/NoctMan/aur-panel.luau" \
 	"$ROOT/NoctMan/lib/parse.luau" \
 	"$ROOT/NoctMan/lib/aur.luau" \
 	"$ROOT/NoctMan/lib/activity.luau" \
 	"$ROOT/NoctMan/lib/route.luau" \
 	"$ROOT/NoctMan/lib/schedule.luau" \
-	"$ROOT/NoctMan/lib/quote.luau"
+	"$ROOT/NoctMan/lib/quote.luau" \
+	"$ROOT/NoctMan/lib/pipeline.luau" \
+	"$ROOT/NoctMan/lib/select.luau" \
+	"$ROOT/NoctMan/lib/launch.luau" \
+	"$ROOT/NoctMan/lib/selfupdate.luau" \
+	"$ROOT/NoctMan/lib/display.luau"
 do
 	"$LUAU_COMPILE" "$f" >/dev/null
 	echo "compiled $f"
@@ -40,6 +43,39 @@ cd "$ROOT/tests"
 "$LUA" test_activity.luau
 "$LUA" test_schedule.luau
 "$LUA" test_route.luau
+"$LUA" test_pipeline.luau
+"$LUA" test_select.luau
+"$LUA" test_selfupdate.luau
+"$LUA" test_display.luau
+
+echo "== sequential check order in the service =="
+python3 - <<PY
+from pathlib import Path
+text = Path("$ROOT/NoctMan/service.luau").read_text()
+assert 'noctalia.runAsync({ "checkupdates" }' in text, "service must run checkupdates"
+assert 'noctalia.runAsync({ "yay", "-Qu"' in text, "service must run yay -Qu"
+# Yay starts only from startAurCheck, which requires pipeline.pacmanFinished.
+start = text.find("local function startAurCheck()")
+run_aur = text.find("runAurCheck = function()")
+run_checks = text.find("local function runChecks()")
+consider = text.find("local function considerChecks(")
+assert start != -1 and run_aur != -1 and run_checks != -1 and consider != -1
+start_body = text[start:run_aur]
+run_aur_body = text[run_aur:run_checks]
+run_checks_body = text[run_checks:consider]
+consider_body = text[consider:text.find("local function githubHeaders")]
+assert "pipeline.pacmanFinished" in start_body
+assert "runAurCheck()" in start_body
+assert 'noctalia.runAsync({ "yay", "-Qu"' in run_aur_body
+assert 'noctalia.runAsync({ "checkupdates" }' in run_checks_body
+assert "startAurCheck()" in run_checks_body
+assert "runAurCheck()" not in run_checks_body
+assert "runChecks()" in consider_body
+assert "runAurCheck()" not in consider_body
+assert "considerAurCheck" not in text
+assert "considerBoth" not in text
+print("service sequential order ok")
+PY
 
 echo "== mock terminal pacman action =="
 TMP=$(mktemp -d)
@@ -69,15 +105,21 @@ export PATH
 $(sed '/^exec /d' "$ROOT/NoctMan/open-pacman.sh")
 EOF
 chmod +x "$TMP/open-pacman-test.sh"
-OUT=$("$TMP/open-pacman-test.sh")
+OUT=$("$TMP/open-pacman-test.sh" linux noctalia)
 echo "$OUT"
-echo "$OUT" | grep -q "MOCK_SUDO pacman -Syu"
-echo "$OUT" | grep -q "MOCK_PACMAN -Syu"
+echo "$OUT" | grep -q "MOCK_SUDO pacman -Sy -- linux noctalia"
+echo "$OUT" | grep -q "MOCK_PACMAN -Sy -- linux noctalia"
+EMPTY_OUT=$("$TMP/open-pacman-test.sh" || true)
+echo "$EMPTY_OUT" | grep -q "No packages selected"
+if echo "$EMPTY_OUT" | grep -q "MOCK_PACMAN"; then
+	echo "empty pacman selection must not start pacman" >&2
+	exit 1
+fi
 if grep -E '^[[:space:]]*sudo pacman .*--noconfirm' "$ROOT/NoctMan/open-pacman.sh"; then
 	echo "open-pacman.sh must not pass --noconfirm" >&2
 	exit 1
 fi
-grep -q '^sudo pacman -Syu$' "$ROOT/NoctMan/open-pacman.sh"
+grep -q 'sudo pacman -Sy -- "\$@"' "$ROOT/NoctMan/open-pacman.sh"
 
 echo "== mock terminal yay action =="
 cat > "$TMP/yay" <<'EOF'
@@ -96,23 +138,68 @@ export PATH
 $(sed '/^exec /d' "$ROOT/NoctMan/open-yay.sh")
 EOF
 chmod +x "$TMP/open-yay-test.sh"
-YAY_OUT=$("$TMP/open-yay-test.sh")
+YAY_OUT=$("$TMP/open-yay-test.sh" yay noctalia-git)
 echo "$YAY_OUT"
-echo "$YAY_OUT" | grep -q "MOCK_YAY -Sua"
+echo "$YAY_OUT" | grep -q "MOCK_YAY -S -- yay noctalia-git"
+YAY_EMPTY=$("$TMP/open-yay-test.sh" || true)
+echo "$YAY_EMPTY" | grep -q "No packages selected"
+if echo "$YAY_EMPTY" | grep -q "MOCK_YAY"; then
+	echo "empty yay selection must not start yay" >&2
+	exit 1
+fi
 if grep -E '^[[:space:]]*yay .*--noconfirm' "$ROOT/NoctMan/open-yay.sh"; then
 	echo "open-yay.sh must not pass --noconfirm" >&2
 	exit 1
 fi
-grep -q '^yay -Sua$' "$ROOT/NoctMan/open-yay.sh"
+grep -q 'yay -S -- "\$@"' "$ROOT/NoctMan/open-yay.sh"
 
-echo "== zero-count glyphs =="
-for widget in widget.luau aur-widget.luau; do
-	grep -q 'barWidget.setGlyph("square-check")' "$ROOT/NoctMan/$widget"
-	if grep -n 'setText(showCount and "0"' "$ROOT/NoctMan/$widget"; then
-		echo "$widget must not show a 0 count" >&2
-		exit 1
-	fi
-done
+echo "== mock sequential both action =="
+cat > "$TMP/open-both-test.sh" <<EOF
+#!/bin/sh
+PATH="$TMP:\$PATH"
+export PATH
+$(sed '/^exec /d' "$ROOT/NoctMan/open-both.sh")
+EOF
+chmod +x "$TMP/open-both-test.sh"
+BOTH_OUT=$("$TMP/open-both-test.sh" 1 linux yay)
+echo "$BOTH_OUT"
+echo "$BOTH_OUT" | grep -q "MOCK_SUDO pacman -Sy -- linux"
+echo "$BOTH_OUT" | grep -q "MOCK_YAY -S -- yay"
+python3 - <<PY
+text = """$BOTH_OUT"""
+assert text.find("MOCK_PACMAN") < text.find("MOCK_YAY"), "both must run pacman before yay"
+print("both order ok")
+PY
+if grep -E '^[[:space:]]*(sudo pacman|yay) .*--noconfirm' "$ROOT/NoctMan/open-both.sh"; then
+	echo "open-both.sh must not pass --noconfirm" >&2
+	exit 1
+fi
+
+echo "== background checks never run pacman -Sy as root =="
+if grep -n 'pacman -Sy' "$ROOT/NoctMan/service.luau" | grep -v 'Never runs pacman -Sy'; then
+	echo "service.luau must not run pacman -Sy" >&2
+	exit 1
+fi
+
+echo "== zero-count glyph =="
+grep -q 'barWidget.setGlyph("square-check")' "$ROOT/NoctMan/widget.luau"
+if grep -n 'setText(showCount and "0"' "$ROOT/NoctMan/widget.luau"; then
+	echo "widget.luau must not show a 0 count" >&2
+	exit 1
+fi
+if [ -f "$ROOT/NoctMan/aur-widget.luau" ]; then
+	echo "separate AUR widget must be removed" >&2
+	exit 1
+fi
+
+echo "== self-update script stays unprivileged =="
+if grep -E '^[[:space:]]*sudo[[:space:]]' "$ROOT/NoctMan/self-update.sh"; then
+	echo "self-update.sh must not use sudo" >&2
+	exit 1
+fi
+grep -q 'https://github.com/LiveDieRepeatDev/NoctMan/archive/' "$ROOT/NoctMan/self-update.sh"
+grep -q 'LiveDieRepeatDev/NoctMan' "$ROOT/README.md"
+grep -q 'https://github.com/LiveDieRepeatDev/NoctMan.git' "$ROOT/README.md"
 
 echo "== manifest =="
 python3 - <<PY
@@ -122,12 +209,13 @@ manifest = tomllib.loads((root / "plugin.toml").read_text())
 assert manifest["id"] == "caleb/pacman-updates"
 assert manifest["name"] == "NoctMan"
 assert manifest["plugin_api"] == 48
-assert manifest["version"] == "1.1.1"
-assert any(w["id"] == "widget" for w in manifest["widget"])
-assert any(w["id"] == "aur" for w in manifest["widget"])
+assert manifest["version"] == "1.2.0"
+assert len(manifest["widget"]) == 1
+assert manifest["widget"][0]["id"] == "widget"
+assert not any(w["id"] == "aur" for w in manifest["widget"])
 assert any(s["id"] == "checker" for s in manifest["service"])
-assert any(p["id"] == "panel" for p in manifest["panel"])
-assert any(p["id"] == "aur-panel" for p in manifest["panel"])
+assert len(manifest["panel"]) == 1
+assert manifest["panel"][0]["id"] == "panel"
 interval = next(s for s in manifest["setting"] if s["key"] == "check_interval_hours")
 assert interval["default"] == 12
 assert interval["min"] == 1
@@ -136,6 +224,7 @@ translations = json.loads((root / "translations/en.json").read_text())
 assert translations["title"] == "NoctMan"
 assert translations["panel.title"] == "NoctMan"
 assert translations["notify.updates.title"] == "NoctMan"
+assert translations["panel.select_all"] == "Select all"
 print("manifest and translations ok")
 PY
 

@@ -1,18 +1,33 @@
 #!/bin/sh
-# Opened from the AUR bar/panel terminal action. Starts an interactive AUR
-# upgrade so the user can review the package list and confirm or decline.
-# The plugin never passes --noconfirm and never starts this upgrade on its own.
+# Opened from the panel. Starts an interactive yay upgrade of the selected AUR
+# packages so the user can review the list and confirm or decline.
+# Never passes --noconfirm and never starts this upgrade on its own.
 
 if ! command -v yay >/dev/null 2>&1; then
 	printf '%s\n' "yay is not available on PATH."
 	exec "${SHELL:-/bin/bash}" -l
 fi
 
-printf '%s\n' "Starting interactive yay for AUR packages. Review the list, then confirm or cancel."
+if [ "$#" -eq 0 ]; then
+	printf '%s\n' "No packages selected. Nothing to upgrade."
+	exec "${SHELL:-/bin/bash}" -l
+fi
+
+for name in "$@"; do
+	case "$name" in
+		""|-*|*[!A-Za-z0-9@._+:-]*)
+			printf '%s\n' "Refusing unsafe package name: $name"
+			exec "${SHELL:-/bin/bash}" -l
+			;;
+	esac
+done
+
+printf '%s\n' "Starting interactive yay for the selected AUR packages."
+printf '%s\n' "Review the list, then confirm or cancel."
 printf '%s\n' "Nothing is upgraded unless you accept yay's prompt."
 printf '%s\n' ""
 
-yay -Sua
+yay -S -- "$@"
 status=$?
 
 printf '%s\n' ""
