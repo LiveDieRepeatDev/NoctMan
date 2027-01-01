@@ -1,6 +1,6 @@
 --!nonstrict
 
-local activity = assert(dofile("../NoctMan/lib/activity.luau"))
+local activity = assert(dofile("../pacman-updates/lib/activity.luau"))
 
 local failed = 0
 

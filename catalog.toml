@@ -1,0 +1,16 @@
+# Index of plugins in this source. Noctalia git sources read this file to list
+# plugins; the per-plugin plugin.toml stays authoritative on enable.
+# The plugin folder must match the id after the slash: caleb/pacman-updates
+# lives in pacman-updates/.
+
+[[plugin]]
+id = "caleb/pacman-updates"
+name = "NoctMan"
+version = "1.2.2"
+author = "caleb"
+license = "MIT"
+icon = "package"
+description = "Show pending pacman and AUR updates on one bar widget. Checks when the machine comes online, on a configurable interval of at least twice a day, and after pacman or yay finishes an update."
+plugin_api = 48
+tags = ["arch", "aur", "bar", "pacman", "system", "updates", "yay"]
+dependencies = ["pacman-contrib", "yay"]

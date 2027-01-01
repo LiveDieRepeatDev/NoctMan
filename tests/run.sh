@@ -17,20 +17,20 @@ fi
 
 echo "== compile plugin scripts =="
 for f in \
-	"$ROOT/NoctMan/service.luau" \
-	"$ROOT/NoctMan/widget.luau" \
-	"$ROOT/NoctMan/panel.luau" \
-	"$ROOT/NoctMan/lib/parse.luau" \
-	"$ROOT/NoctMan/lib/aur.luau" \
-	"$ROOT/NoctMan/lib/activity.luau" \
-	"$ROOT/NoctMan/lib/route.luau" \
-	"$ROOT/NoctMan/lib/schedule.luau" \
-	"$ROOT/NoctMan/lib/quote.luau" \
-	"$ROOT/NoctMan/lib/pipeline.luau" \
-	"$ROOT/NoctMan/lib/select.luau" \
-	"$ROOT/NoctMan/lib/launch.luau" \
-	"$ROOT/NoctMan/lib/selfupdate.luau" \
-	"$ROOT/NoctMan/lib/display.luau"
+	"$ROOT/pacman-updates/service.luau" \
+	"$ROOT/pacman-updates/widget.luau" \
+	"$ROOT/pacman-updates/panel.luau" \
+	"$ROOT/pacman-updates/lib/parse.luau" \
+	"$ROOT/pacman-updates/lib/aur.luau" \
+	"$ROOT/pacman-updates/lib/activity.luau" \
+	"$ROOT/pacman-updates/lib/route.luau" \
+	"$ROOT/pacman-updates/lib/schedule.luau" \
+	"$ROOT/pacman-updates/lib/quote.luau" \
+	"$ROOT/pacman-updates/lib/pipeline.luau" \
+	"$ROOT/pacman-updates/lib/select.luau" \
+	"$ROOT/pacman-updates/lib/launch.luau" \
+	"$ROOT/pacman-updates/lib/selfupdate.luau" \
+	"$ROOT/pacman-updates/lib/display.luau"
 do
 	"$LUAU_COMPILE" "$f" >/dev/null
 	echo "compiled $f"
@@ -51,7 +51,7 @@ cd "$ROOT/tests"
 echo "== sequential check order in the service =="
 python3 - <<PY
 from pathlib import Path
-text = Path("$ROOT/NoctMan/service.luau").read_text()
+text = Path("$ROOT/pacman-updates/service.luau").read_text()
 assert 'noctalia.runAsync({ "checkupdates" }' in text, "service must run checkupdates"
 assert 'noctalia.runAsync({ "yay", "-Qu"' in text, "service must run yay -Qu"
 # Yay starts only from startAurCheck, which requires pipeline.pacmanFinished.
@@ -107,7 +107,7 @@ cat > "$TMP/open-pacman-test.sh" <<EOF
 PATH="$TMP:\$PATH"
 export PATH
 # Same body as open-pacman.sh, but exit instead of exec'ing a login shell.
-$(sed '/^exec /d' "$ROOT/NoctMan/open-pacman.sh")
+$(sed '/^exec /d' "$ROOT/pacman-updates/open-pacman.sh")
 EOF
 chmod +x "$TMP/open-pacman-test.sh"
 OUT=$("$TMP/open-pacman-test.sh")
@@ -118,16 +118,16 @@ IGNORE_OUT=$("$TMP/open-pacman-test.sh" --ignore pacman)
 echo "$IGNORE_OUT"
 echo "$IGNORE_OUT" | grep -q "MOCK_SUDO pacman -Syu --ignore pacman"
 echo "$IGNORE_OUT" | grep -q "MOCK_PACMAN -Syu --ignore pacman"
-if grep -E 'pacman -Sy --' "$ROOT/NoctMan/open-pacman.sh"; then
+if grep -E 'pacman -Sy --' "$ROOT/pacman-updates/open-pacman.sh"; then
 	echo "open-pacman.sh must not use a partial pacman -Sy install" >&2
 	exit 1
 fi
-if grep -E '^[[:space:]]*sudo pacman .*--noconfirm' "$ROOT/NoctMan/open-pacman.sh"; then
+if grep -E '^[[:space:]]*sudo pacman .*--noconfirm' "$ROOT/pacman-updates/open-pacman.sh"; then
 	echo "open-pacman.sh must not pass --noconfirm" >&2
 	exit 1
 fi
-grep -q 'sudo pacman -Syu$' "$ROOT/NoctMan/open-pacman.sh"
-grep -q 'sudo pacman -Syu --ignore "\$ignore"' "$ROOT/NoctMan/open-pacman.sh"
+grep -q 'sudo pacman -Syu$' "$ROOT/pacman-updates/open-pacman.sh"
+grep -q 'sudo pacman -Syu --ignore "\$ignore"' "$ROOT/pacman-updates/open-pacman.sh"
 
 echo "== mock terminal yay action =="
 cat > "$TMP/yay" <<'EOF'
@@ -143,7 +143,7 @@ cat > "$TMP/open-yay-test.sh" <<EOF
 #!/bin/sh
 PATH="$TMP:\$PATH"
 export PATH
-$(sed '/^exec /d' "$ROOT/NoctMan/open-yay.sh")
+$(sed '/^exec /d' "$ROOT/pacman-updates/open-yay.sh")
 EOF
 chmod +x "$TMP/open-yay-test.sh"
 YAY_OUT=$("$TMP/open-yay-test.sh")
@@ -152,23 +152,23 @@ echo "$YAY_OUT" | grep -q "MOCK_YAY -Sua"
 YAY_IGNORE=$("$TMP/open-yay-test.sh" --ignore google-chrome)
 echo "$YAY_IGNORE"
 echo "$YAY_IGNORE" | grep -q "MOCK_YAY -Sua --ignore google-chrome"
-if grep -E 'yay -S --' "$ROOT/NoctMan/open-yay.sh"; then
+if grep -E 'yay -S --' "$ROOT/pacman-updates/open-yay.sh"; then
 	echo "open-yay.sh must not use yay -S with selected names" >&2
 	exit 1
 fi
-if grep -E '^[[:space:]]*yay .*--noconfirm' "$ROOT/NoctMan/open-yay.sh"; then
+if grep -E '^[[:space:]]*yay .*--noconfirm' "$ROOT/pacman-updates/open-yay.sh"; then
 	echo "open-yay.sh must not pass --noconfirm" >&2
 	exit 1
 fi
-grep -q 'yay -Sua$' "$ROOT/NoctMan/open-yay.sh"
-grep -q 'yay -Sua --ignore "\$ignore"' "$ROOT/NoctMan/open-yay.sh"
+grep -q 'yay -Sua$' "$ROOT/pacman-updates/open-yay.sh"
+grep -q 'yay -Sua --ignore "\$ignore"' "$ROOT/pacman-updates/open-yay.sh"
 
 echo "== mock sequential both action =="
 cat > "$TMP/open-both-test.sh" <<EOF
 #!/bin/sh
 PATH="$TMP:\$PATH"
 export PATH
-$(sed '/^exec /d' "$ROOT/NoctMan/open-both.sh")
+$(sed '/^exec /d' "$ROOT/pacman-updates/open-both.sh")
 EOF
 chmod +x "$TMP/open-both-test.sh"
 BOTH_OUT=$("$TMP/open-both-test.sh")
@@ -184,102 +184,102 @@ text = """$BOTH_OUT"""
 assert text.find("MOCK_PACMAN") < text.find("MOCK_YAY"), "both must run pacman before yay"
 print("both order ok")
 PY
-if grep -E '^[[:space:]]*(sudo pacman|yay) .*--noconfirm' "$ROOT/NoctMan/open-both.sh"; then
+if grep -E '^[[:space:]]*(sudo pacman|yay) .*--noconfirm' "$ROOT/pacman-updates/open-both.sh"; then
 	echo "open-both.sh must not pass --noconfirm" >&2
 	exit 1
 fi
 
 echo "== background checks never run pacman -Sy as root =="
-if grep -n 'pacman -Sy' "$ROOT/NoctMan/service.luau" | grep -v 'Never runs pacman -Sy'; then
+if grep -n 'pacman -Sy' "$ROOT/pacman-updates/service.luau" | grep -v 'Never runs pacman -Sy'; then
 	echo "service.luau must not run pacman -Sy" >&2
 	exit 1
 fi
 
 echo "== zero-count glyph =="
-grep -q 'barWidget.setGlyph("square-check")' "$ROOT/NoctMan/widget.luau"
-if grep -n 'setText(showCount and "0"' "$ROOT/NoctMan/widget.luau"; then
+grep -q 'barWidget.setGlyph("square-check")' "$ROOT/pacman-updates/widget.luau"
+if grep -n 'setText(showCount and "0"' "$ROOT/pacman-updates/widget.luau"; then
 	echo "widget.luau must not show a 0 count" >&2
 	exit 1
 fi
-if [ -f "$ROOT/NoctMan/aur-widget.luau" ]; then
+if [ -f "$ROOT/pacman-updates/aur-widget.luau" ]; then
 	echo "separate AUR widget must be removed" >&2
 	exit 1
 fi
 
 echo "== self-update script stays unprivileged =="
-if grep -E '^[[:space:]]*sudo[[:space:]]' "$ROOT/NoctMan/self-update.sh"; then
+if grep -E '^[[:space:]]*sudo[[:space:]]' "$ROOT/pacman-updates/self-update.sh"; then
 	echo "self-update.sh must not use sudo" >&2
 	exit 1
 fi
-grep -q 'https://github.com/LiveDieRepeatDev/NoctMan/archive/' "$ROOT/NoctMan/self-update.sh"
+grep -q 'https://github.com/LiveDieRepeatDev/NoctMan/archive/' "$ROOT/pacman-updates/self-update.sh"
 grep -q 'LiveDieRepeatDev/NoctMan' "$ROOT/README.md"
 grep -q 'https://github.com/LiveDieRepeatDev/NoctMan.git' "$ROOT/README.md"
-if grep -q 'Update NoctMan' "$ROOT/NoctMan/panel.luau" "$ROOT/NoctMan/translations/en.json"; then
+if grep -q 'Update NoctMan' "$ROOT/pacman-updates/panel.luau" "$ROOT/pacman-updates/translations/en.json"; then
 	echo "self-update must be automatic, without an Update NoctMan button" >&2
 	exit 1
 fi
-grep -q 'applySelfUpdate()' "$ROOT/NoctMan/service.luau"
-grep -q 'shouldInstall' "$ROOT/NoctMan/service.luau"
+grep -q 'applySelfUpdate()' "$ROOT/pacman-updates/service.luau"
+grep -q 'shouldInstall' "$ROOT/pacman-updates/service.luau"
 
 echo "== refuse self-update downgrade =="
 DOWN=$(mktemp -d)
-mkdir -p "$DOWN/plugin" "$DOWN/data" "$DOWN/src/NoctMan-old/NoctMan"
-cp -a "$ROOT/NoctMan"/. "$DOWN/plugin/"
-printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.1.1"' > "$DOWN/src/NoctMan-old/NoctMan/plugin.toml"
+mkdir -p "$DOWN/plugin" "$DOWN/data" "$DOWN/src/NoctMan-old/pacman-updates"
+cp -a "$ROOT/pacman-updates"/. "$DOWN/plugin/"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.1.1"' > "$DOWN/src/NoctMan-old/pacman-updates/plugin.toml"
 tar -czf "$DOWN/old.tar.gz" -C "$DOWN/src" NoctMan-old
-if NOCTMAN_SELF_UPDATE_ARCHIVE="$DOWN/old.tar.gz" sh "$ROOT/NoctMan/self-update.sh" "$DOWN/plugin" "$DOWN/data" "old"; then
+if NOCTMAN_SELF_UPDATE_ARCHIVE="$DOWN/old.tar.gz" sh "$ROOT/pacman-updates/self-update.sh" "$DOWN/plugin" "$DOWN/data" "old"; then
 	echo "self-update must refuse a downgrade" >&2
 	rm -rf "$DOWN"
 	exit 1
 fi
-grep -q '^version = "1.2.1"' "$DOWN/plugin/plugin.toml"
+grep -q '^version = "1.2.2"' "$DOWN/plugin/plugin.toml"
 rm -rf "$DOWN"
 
 echo "== refuse same-version older or unrelated commit =="
 SAME=$(mktemp -d)
-mkdir -p "$SAME/plugin" "$SAME/data" "$SAME/src/NoctMan-same/NoctMan"
-cp -a "$ROOT/NoctMan"/. "$SAME/plugin/"
-printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.1"' > "$SAME/src/NoctMan-same/NoctMan/plugin.toml"
+mkdir -p "$SAME/plugin" "$SAME/data" "$SAME/src/NoctMan-same/pacman-updates"
+cp -a "$ROOT/pacman-updates"/. "$SAME/plugin/"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.2"' > "$SAME/src/NoctMan-same/pacman-updates/plugin.toml"
 tar -czf "$SAME/same.tar.gz" -C "$SAME/src" NoctMan-same
 printf '%s\n' "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" > "$SAME/data/installed-commit"
 printf '%s\n' '{"status":"behind","ahead_by":0,"behind_by":2}' > "$SAME/behind.json"
 if NOCTMAN_SELF_UPDATE_ARCHIVE="$SAME/same.tar.gz" NOCTMAN_SELF_UPDATE_COMPARE="$SAME/behind.json" \
-	sh "$ROOT/NoctMan/self-update.sh" "$SAME/plugin" "$SAME/data" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; then
+	sh "$ROOT/pacman-updates/self-update.sh" "$SAME/plugin" "$SAME/data" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; then
 	echo "self-update must refuse a same-version older commit" >&2
 	rm -rf "$SAME"
 	exit 1
 fi
 printf '%s\n' '{"status":"diverged","ahead_by":1,"behind_by":1}' > "$SAME/diverged.json"
 if NOCTMAN_SELF_UPDATE_ARCHIVE="$SAME/same.tar.gz" NOCTMAN_SELF_UPDATE_COMPARE="$SAME/diverged.json" \
-	sh "$ROOT/NoctMan/self-update.sh" "$SAME/plugin" "$SAME/data" "cccccccccccccccccccccccccccccccccccccccc"; then
+	sh "$ROOT/pacman-updates/self-update.sh" "$SAME/plugin" "$SAME/data" "cccccccccccccccccccccccccccccccccccccccc"; then
 	echo "self-update must refuse a same-version unrelated commit" >&2
 	rm -rf "$SAME"
 	exit 1
 fi
-grep -q '^version = "1.2.1"' "$SAME/plugin/plugin.toml"
+grep -q '^version = "1.2.2"' "$SAME/plugin/plugin.toml"
 rm -rf "$SAME"
 
 echo "== compact compare JSON accepts a descendant =="
 COMPACT=$(mktemp -d)
-mkdir -p "$COMPACT/plugin" "$COMPACT/data" "$COMPACT/src/NoctMan-same/NoctMan"
-cp -a "$ROOT/NoctMan"/. "$COMPACT/plugin/"
-printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.1"' > "$COMPACT/src/NoctMan-same/NoctMan/plugin.toml"
-printf '%s\n' 'marker=new' > "$COMPACT/src/NoctMan-same/NoctMan/marker.txt"
+mkdir -p "$COMPACT/plugin" "$COMPACT/data" "$COMPACT/src/NoctMan-same/pacman-updates"
+cp -a "$ROOT/pacman-updates"/. "$COMPACT/plugin/"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.2"' > "$COMPACT/src/NoctMan-same/pacman-updates/plugin.toml"
+printf '%s\n' 'marker=new' > "$COMPACT/src/NoctMan-same/pacman-updates/marker.txt"
 tar -czf "$COMPACT/same.tar.gz" -C "$COMPACT/src" NoctMan-same
 printf '%s\n' "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" > "$COMPACT/data/installed-commit"
-printf '%s\n' '{"status":"ahead","ahead_by":1,"behind_by":0,"files":[{"filename":"NoctMan/plugin.toml","status":"modified"}]}' > "$COMPACT/ahead.json"
+printf '%s\n' '{"status":"ahead","ahead_by":1,"behind_by":0,"files":[{"filename":"pacman-updates/plugin.toml","status":"modified"}]}' > "$COMPACT/ahead.json"
 NOCTMAN_SELF_UPDATE_ARCHIVE="$COMPACT/same.tar.gz" NOCTMAN_SELF_UPDATE_COMPARE="$COMPACT/ahead.json" \
-	sh "$ROOT/NoctMan/self-update.sh" "$COMPACT/plugin" "$COMPACT/data" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	sh "$ROOT/pacman-updates/self-update.sh" "$COMPACT/plugin" "$COMPACT/data" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 grep -q 'marker=new' "$COMPACT/plugin/marker.txt"
 rm -rf "$COMPACT"
 
 echo "== failed copy restores the backup =="
 RESTORE=$(mktemp -d)
-mkdir -p "$RESTORE/plugin" "$RESTORE/data" "$RESTORE/bin" "$RESTORE/src/NoctMan-new/NoctMan"
+mkdir -p "$RESTORE/plugin" "$RESTORE/data" "$RESTORE/bin" "$RESTORE/src/NoctMan-new/pacman-updates"
 printf '%s\n' 'old' > "$RESTORE/plugin/marker.txt"
 printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.0"' > "$RESTORE/plugin/plugin.toml"
-printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.3.0"' > "$RESTORE/src/NoctMan-new/NoctMan/plugin.toml"
-printf '%s\n' 'new' > "$RESTORE/src/NoctMan-new/NoctMan/marker.txt"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.3.0"' > "$RESTORE/src/NoctMan-new/pacman-updates/plugin.toml"
+printf '%s\n' 'new' > "$RESTORE/src/NoctMan-new/pacman-updates/marker.txt"
 tar -czf "$RESTORE/new.tar.gz" -C "$RESTORE/src" NoctMan-new
 REAL_CP=$(command -v cp)
 cat > "$RESTORE/bin/cp" <<EOF
@@ -301,7 +301,7 @@ exec "$REAL_CP" "\$@"
 EOF
 chmod +x "$RESTORE/bin/cp"
 if PATH="$RESTORE/bin:$PATH" NOCTMAN_SELF_UPDATE_ARCHIVE="$RESTORE/new.tar.gz" \
-	sh "$ROOT/NoctMan/self-update.sh" "$RESTORE/plugin" "$RESTORE/data" "cccccccccccccccccccccccccccccccccccccccc"; then
+	sh "$ROOT/pacman-updates/self-update.sh" "$RESTORE/plugin" "$RESTORE/data" "cccccccccccccccccccccccccccccccccccccccc"; then
 	echo "broken copy should fail" >&2
 	rm -rf "$RESTORE"
 	exit 1
@@ -312,10 +312,10 @@ rm -rf "$RESTORE"
 
 echo "== failed restore does not erase the plugin =="
 KEEP=$(mktemp -d)
-mkdir -p "$KEEP/plugin" "$KEEP/data" "$KEEP/bin" "$KEEP/src/NoctMan-new/NoctMan"
+mkdir -p "$KEEP/plugin" "$KEEP/data" "$KEEP/bin" "$KEEP/src/NoctMan-new/pacman-updates"
 printf '%s\n' 'old' > "$KEEP/plugin/marker.txt"
 printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.0"' > "$KEEP/plugin/plugin.toml"
-printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.3.0"' > "$KEEP/src/NoctMan-new/NoctMan/plugin.toml"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.3.0"' > "$KEEP/src/NoctMan-new/pacman-updates/plugin.toml"
 tar -czf "$KEEP/new.tar.gz" -C "$KEEP/src" NoctMan-new
 REAL_CP=$(command -v cp)
 cat > "$KEEP/bin/cp" <<EOF
@@ -334,7 +334,7 @@ exec "$REAL_CP" "\$@"
 EOF
 chmod +x "$KEEP/bin/cp"
 KEEP_OUT=$(PATH="$KEEP/bin:$PATH" NOCTMAN_SELF_UPDATE_ARCHIVE="$KEEP/new.tar.gz" \
-	sh "$ROOT/NoctMan/self-update.sh" "$KEEP/plugin" "$KEEP/data" "dddddddddddddddddddddddddddddddddddddddd" 2>&1 || true)
+	sh "$ROOT/pacman-updates/self-update.sh" "$KEEP/plugin" "$KEEP/data" "dddddddddddddddddddddddddddddddddddddddd" 2>&1 || true)
 echo "$KEEP_OUT"
 echo "$KEEP_OUT" | grep -q "Could not restore the previous NoctMan files"
 if echo "$KEEP_OUT" | grep -q "Restored the previous NoctMan files"; then
@@ -351,12 +351,12 @@ rm -rf "$KEEP"
 echo "== manifest =="
 python3 - <<PY
 import tomllib, pathlib, json
-root = pathlib.Path("$ROOT/NoctMan")
+root = pathlib.Path("$ROOT/pacman-updates")
 manifest = tomllib.loads((root / "plugin.toml").read_text())
 assert manifest["id"] == "caleb/pacman-updates"
 assert manifest["name"] == "NoctMan"
 assert manifest["plugin_api"] == 48
-assert manifest["version"] == "1.2.1"
+assert manifest["version"] == "1.2.2"
 assert len(manifest["widget"]) == 1
 assert manifest["widget"][0]["id"] == "widget"
 assert not any(w["id"] == "aur" for w in manifest["widget"])
@@ -372,6 +372,12 @@ assert translations["title"] == "NoctMan"
 assert translations["panel.title"] == "NoctMan"
 assert translations["notify.updates.title"] == "NoctMan"
 assert translations["panel.select_all"] == "Select all"
+catalog = tomllib.loads(pathlib.Path("$ROOT/catalog.toml").read_text())
+assert catalog["plugin"][0]["id"] == "caleb/pacman-updates"
+assert catalog["plugin"][0]["name"] == "NoctMan"
+assert catalog["plugin"][0]["version"] == manifest["version"]
+assert catalog["plugin"][0]["plugin_api"] == manifest["plugin_api"]
+assert (pathlib.Path("$ROOT") / "pacman-updates" / "plugin.toml").is_file()
 print("manifest and translations ok")
 PY
 

@@ -19,7 +19,7 @@ local function loadParse()
 			return assert(dofile(dir .. "/parse.luau"))
 		end
 	end
-	return assert(dofile("../NoctMan/lib/parse.luau"))
+	return assert(dofile("../pacman-updates/lib/parse.luau"))
 end
 
 local parse = loadParse()

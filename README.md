@@ -8,7 +8,7 @@ NoctMan is a Noctalia plugin that shows pending Arch updates on the bar. It neve
 
 Requires Noctalia plugin API 48 or newer (Noctalia v5.5.0+).
 
-The product name is **NoctMan**. The plugin folder in this repository is `NoctMan`. Noctalia still identifies the plugin by the internal id `caleb/pacman-updates`. Config keys and widget types below must stay exact.
+The product name is **NoctMan**. The plugin folder in this repository is `pacman-updates`, which matches the internal id `caleb/pacman-updates`. Config keys and widget types below must stay exact.
 
 Repository: [https://github.com/LiveDieRepeatDev/NoctMan](https://github.com/LiveDieRepeatDev/NoctMan)
 
@@ -41,16 +41,23 @@ sudo pacman -S pacman-contrib yay
 
 ## Install
 
-Clone this repository and copy the plugin folder into Noctalia’s local plugin directory:
+Add this repository as a Noctalia git source, then enable the plugin:
+
+```sh
+noctalia msg plugins source add noctman git https://github.com/LiveDieRepeatDev/NoctMan
+noctalia msg plugins enable caleb/pacman-updates
+```
+
+You can also clone this repository and copy the plugin folder into Noctalia’s local plugin directory:
 
 ```sh
 git clone https://github.com/LiveDieRepeatDev/NoctMan.git
 cd NoctMan
 mkdir -p ~/.local/share/noctalia/plugins
-cp -a NoctMan ~/.local/share/noctalia/plugins/NoctMan
+cp -a pacman-updates ~/.local/share/noctalia/plugins/pacman-updates
 ```
 
-If you already have a checkout, run the `mkdir` and `cp` commands from the repository root, which contains the `NoctMan/` plugin folder.
+If you already have a checkout, run the `mkdir` and `cp` commands from the repository root, which contains the `pacman-updates/` plugin folder.
 
 If `XDG_DATA_HOME` is set, use `$XDG_DATA_HOME/noctalia/plugins/` instead.
 
@@ -70,7 +77,7 @@ end = ["noctman"]
 
 If an older config still places `caleb/pacman-updates:aur`, remove that second widget. The combined widget already shows AUR state.
 
-You can also point Noctalia at this checkout. The path must be the repository root, which contains the `NoctMan` plugin folder:
+You can also point Noctalia at this checkout. The path must be the repository root, which contains the `pacman-updates` plugin folder and `catalog.toml`:
 
 ```sh
 noctalia msg plugins source add noctman path /absolute/path/to/NoctMan
@@ -78,8 +85,6 @@ noctalia msg plugins enable caleb/pacman-updates
 ```
 
 Reload Noctalia, or run `noctalia msg config reload` if your build uses that command. Confirm with `noctalia msg plugins list`.
-
-Install with the copy or path-source steps above. A Noctalia git source looks up a plugin folder from the internal id, so it would look for `pacman-updates/` rather than `NoctMan/`.
 
 ## The bar widget
 
@@ -136,6 +141,6 @@ On the same occasions NoctMan checks for package updates — when the machine co
 4. If a newer copy is available and the plugin directory is writable, `self-update.sh` downloads `https://github.com/LiveDieRepeatDev/NoctMan/archive/<ref>.tar.gz`, checks that the archive is the NoctMan plugin (`caleb/pacman-updates`), copies the files into the installed plugin directory, and keeps a backup under the plugin data directory.
 5. NoctMan then notifies you that Noctalia needs a reload to load the new files.
 
-This path is meant for a copy install at `~/.local/share/noctalia/plugins/NoctMan`. A path source is treated as read-only by Noctalia, so NoctMan leaves those files alone and reports that the install cannot update itself. Update that checkout with git instead.
+This path is meant for a copy install at `~/.local/share/noctalia/plugins/pacman-updates`. A path source is treated as read-only by Noctalia, so NoctMan leaves those files alone and reports that the install cannot update itself. Update that checkout with git instead.
 
 Clone URL: `https://github.com/LiveDieRepeatDev/NoctMan.git`

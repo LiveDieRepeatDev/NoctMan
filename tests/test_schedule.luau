@@ -1,6 +1,6 @@
 --!nonstrict
 
-local schedule = assert(dofile("../NoctMan/lib/schedule.luau"))
+local schedule = assert(dofile("../pacman-updates/lib/schedule.luau"))
 
 local failed = 0
 

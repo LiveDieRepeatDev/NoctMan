@@ -10,7 +10,7 @@ M.CLONE_URL = "https://github.com/LiveDieRepeatDev/NoctMan.git"
 M.RELEASES_URL = "https://api.github.com/repos/LiveDieRepeatDev/NoctMan/releases/latest"
 M.COMMIT_URL = "https://api.github.com/repos/LiveDieRepeatDev/NoctMan/commits/main"
 M.COMMIT_REF_URL = "https://api.github.com/repos/LiveDieRepeatDev/NoctMan/commits/%s"
-M.PLUGIN_TOML_URL = "https://raw.githubusercontent.com/LiveDieRepeatDev/NoctMan/%s/NoctMan/plugin.toml"
+M.PLUGIN_TOML_URL = "https://raw.githubusercontent.com/LiveDieRepeatDev/NoctMan/%s/pacman-updates/plugin.toml"
 M.ARCHIVE_URL = "https://github.com/LiveDieRepeatDev/NoctMan/archive/%s.tar.gz"
 M.COMPARE_URL = "https://api.github.com/repos/LiveDieRepeatDev/NoctMan/compare/%s...%s"
 

@@ -1,6 +1,6 @@
 --!nonstrict
 
-local selfupdate = assert(dofile("../NoctMan/lib/selfupdate.luau"))
+local selfupdate = assert(dofile("../pacman-updates/lib/selfupdate.luau"))
 
 local failed = 0
 
@@ -72,11 +72,12 @@ assertEq(selfupdate.isDescendant(behind), false, "compare status behind is an ol
 local diverged = selfupdate.parseCompare('{"status":"diverged","ahead_by":1,"behind_by":1}')
 assertEq(selfupdate.isDescendant(diverged), false, "compare status diverged is unrelated")
 assertEq(selfupdate.isDescendant(selfupdate.parseCompare('{"message":"Not Found"}')), false, "missing compare cannot prove ancestry")
-local compact = '{"status":"ahead","ahead_by":1,"behind_by":0,"files":[{"filename":"NoctMan/plugin.toml","status":"modified"}]}'
+local compact = '{"status":"ahead","ahead_by":1,"behind_by":0,"files":[{"filename":"pacman-updates/plugin.toml","status":"modified"}]}'
 local compactCompare = selfupdate.parseCompare(compact)
 assertEq(compactCompare.status, "ahead", "compact compare JSON uses the top-level status")
 assertEq(selfupdate.isDescendant(compactCompare), true, "compact descendant compare is accepted")
 assertEq(selfupdate.CLONE_URL, "https://github.com/LiveDieRepeatDev/NoctMan.git", "clone url")
+assertEq(selfupdate.tomlUrl("main"), "https://raw.githubusercontent.com/LiveDieRepeatDev/NoctMan/main/pacman-updates/plugin.toml", "plugin.toml url uses the pacman-updates folder")
 
 if failed > 0 then
 	error(tostring(failed) .. " self-update tests failed")

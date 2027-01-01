@@ -1,6 +1,6 @@
 --!nonstrict
 
-local pipeline = assert(dofile("../NoctMan/lib/pipeline.luau"))
+local pipeline = assert(dofile("../pacman-updates/lib/pipeline.luau"))
 
 local failed = 0
 

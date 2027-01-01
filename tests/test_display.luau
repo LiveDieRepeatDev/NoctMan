@@ -1,6 +1,6 @@
 --!nonstrict
 
-local display = assert(dofile("../NoctMan/lib/display.luau"))
+local display = assert(dofile("../pacman-updates/lib/display.luau"))
 
 local failed = 0
 

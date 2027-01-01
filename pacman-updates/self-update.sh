@@ -28,7 +28,7 @@ fi
 
 if [ ! -w "$PLUGIN_DIR" ]; then
 	printf '%s\n' "Plugin directory is not writable: $PLUGIN_DIR" >&2
-	printf '%s\n' "Copy installs under ~/.local/share/noctalia/plugins/NoctMan can self-update." >&2
+	printf '%s\n' "Copy installs under ~/.local/share/noctalia/plugins/pacman-updates can self-update." >&2
 	printf '%s\n' "Path sources and Noctalia-managed git caches need a checkout or source update instead." >&2
 	exit 1
 fi
@@ -117,7 +117,7 @@ tar -tzf "$ARCHIVE" >/dev/null
 tar -xzf "$ARCHIVE" -C "$WORKDIR"
 
 SRC=""
-for candidate in "$WORKDIR"/*/NoctMan; do
+for candidate in "$WORKDIR"/*/pacman-updates "$WORKDIR"/*/NoctMan; do
 	if [ -f "$candidate/plugin.toml" ]; then
 		SRC=$candidate
 		break

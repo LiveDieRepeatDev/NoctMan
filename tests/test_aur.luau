@@ -1,7 +1,7 @@
 --!nonstrict
 
-local parse = assert(dofile("../NoctMan/lib/parse.luau"))
-local aur = assert(dofile("../NoctMan/lib/aur.luau"))
+local parse = assert(dofile("../pacman-updates/lib/parse.luau"))
+local aur = assert(dofile("../pacman-updates/lib/aur.luau"))
 
 local failed = 0
 

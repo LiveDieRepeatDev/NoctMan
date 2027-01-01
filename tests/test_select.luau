@@ -1,9 +1,9 @@
 --!nonstrict
 
-local parse = assert(dofile("../NoctMan/lib/parse.luau"))
-local aur = assert(dofile("../NoctMan/lib/aur.luau"))
-local selectLib = assert(dofile("../NoctMan/lib/select.luau"))
-local launch = assert(dofile("../NoctMan/lib/launch.luau"))
+local parse = assert(dofile("../pacman-updates/lib/parse.luau"))
+local aur = assert(dofile("../pacman-updates/lib/aur.luau"))
+local selectLib = assert(dofile("../pacman-updates/lib/select.luau"))
+local launch = assert(dofile("../pacman-updates/lib/launch.luau"))
 
 local failed = 0
 
