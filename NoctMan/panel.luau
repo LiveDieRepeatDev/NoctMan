@@ -1,6 +1,6 @@
 --!nonstrict
 -- Combined status panel: pacman and AUR lists with checkboxes, Select all,
--- a launch choice for pacman / yay / both, interval, check now, and self-update.
+-- a launch choice for pacman / yay / both, interval, and check now.
 -- Does not write host config; interval changes go to the service.
 
 local quote = require("./lib/quote.luau")
@@ -100,9 +100,13 @@ end
 
 local function launchSelected(kind)
 	pruneSelection()
-	local pacmanNames = selectLib.selectedNames(packagesOf(snapshot), selectedMap)
-	local aurNames = selectLib.selectedNames(packagesOf(aurSnapshot), selectedMap)
-	local plan = launch.plan(kind, pacmanNames, aurNames)
+	local pacmanPackages = packagesOf(snapshot)
+	local aurPackages = packagesOf(aurSnapshot)
+	local pacmanNames = selectLib.selectedNames(pacmanPackages, selectedMap)
+	local aurNames = selectLib.selectedNames(aurPackages, selectedMap)
+	local pacmanIgnored = selectLib.excludedNames(pacmanPackages, selectedMap)
+	local aurIgnored = selectLib.excludedNames(aurPackages, selectedMap)
+	local plan = launch.plan(kind, pacmanNames, aurNames, pacmanIgnored, aurIgnored)
 	if not plan.ok then
 		if plan.error == "nothing_selected" then
 			launchError = noctalia.tr("panel.nothing_selected")
@@ -121,22 +125,15 @@ local function launchSelected(kind)
 	end
 	local cmd = "sh " .. quote.sh(dir .. "/" .. plan.script)
 	if plan.script == "open-both.sh" then
-		cmd = cmd .. " " .. tostring(#plan.pacmanNames)
-		local pacmanArgs = launch.shellArgs(plan.pacmanNames, quote.sh)
-		local aurArgs = launch.shellArgs(plan.aurNames, quote.sh)
-		if pacmanArgs ~= "" then
-			cmd = cmd .. " " .. pacmanArgs
-		end
-		if aurArgs ~= "" then
-			cmd = cmd .. " " .. aurArgs
-		end
+		cmd = cmd .. " " .. quote.sh(launch.ignoreList(plan.pacmanIgnore))
+		cmd = cmd .. " " .. quote.sh(launch.ignoreList(plan.aurIgnore))
 	elseif plan.script == "open-pacman.sh" then
-		local args = launch.shellArgs(plan.pacmanNames, quote.sh)
+		local args = launch.shellArgs(plan.pacmanIgnore, quote.sh)
 		if args ~= "" then
 			cmd = cmd .. " " .. args
 		end
 	else
-		local args = launch.shellArgs(plan.aurNames, quote.sh)
+		local args = launch.shellArgs(plan.aurIgnore, quote.sh)
 		if args ~= "" then
 			cmd = cmd .. " " .. args
 		end
@@ -265,15 +262,6 @@ function render()
 			ui.column({ gap = 8 }, {
 				ui.label({ text = noctalia.tr("panel.self_update"), fontWeight = "medium", color = "on_surface" }),
 				ui.label({ text = selfUpdateLabel, color = "on_surface_variant" }),
-				ui.row({ gap = 8 }, {
-					ui.button({ text = noctalia.tr("panel.self_update_check"), onClick = "onCheckSelfUpdate" }),
-					ui.button({
-						text = noctalia.tr("panel.self_update_apply"),
-						variant = "primary",
-						enabled = type(updateSnapshot) == "table" and updateSnapshot.available == true,
-						onClick = "onApplySelfUpdate",
-					}),
-				}),
 			}),
 			ui.label({ text = noctalia.tr("panel.note"), color = "on_surface_variant" }),
 		}),
@@ -338,14 +326,6 @@ end
 
 function onLaunchBoth()
 	launchSelected("both")
-end
-
-function onCheckSelfUpdate()
-	request("check_self_update")
-end
-
-function onApplySelfUpdate()
-	request("apply_self_update")
 end
 
 function onOpenSettings()

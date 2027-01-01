@@ -1,6 +1,6 @@
 --!nonstrict
 -- Decide whether a newer NoctMan release or commit is available from GitHub.
--- Applying an update is a separate, user-started step and never uses sudo.
+-- The service installs a newer copy automatically. Older remotes are refused.
 
 local M = {}
 
@@ -90,6 +90,8 @@ end
 
 -- installed: { version, commit }
 -- remote: { version, commit, kind, ref }
+-- Newer means a higher plugin.toml version, or the same version with a
+-- different recorded commit. An older remote version is never newer.
 function M.isNewer(installed, remote)
 	if type(remote) ~= "table" then
 		return false
@@ -112,6 +114,17 @@ function M.isNewer(installed, remote)
 		return localCommit ~= remoteCommit
 	end
 	return false
+end
+
+function M.isDowngrade(installedVersion, remoteVersion)
+	return M.compareVersion(remoteVersion, installedVersion) < 0
+end
+
+function M.shouldInstall(installed, remote)
+	if M.isDowngrade(installed ~= nil and installed.version or nil, remote ~= nil and remote.version or nil) then
+		return false
+	end
+	return M.isNewer(installed, remote)
 end
 
 function M.tomlUrl(ref)

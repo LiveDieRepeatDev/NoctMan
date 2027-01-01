@@ -53,14 +53,47 @@ download() {
 	return 1
 }
 
+parse_version() {
+	file=$1
+	sed -n 's/^version = "\([^"]*\)".*/\1/p' "$file" | head -n 1
+}
+
+# Prints -1, 0, or 1 for left compared with right.
+compare_version() {
+	left=$1
+	right=$2
+	oldifs=$IFS
+	IFS=.
+	set -- $left
+	l1=${1:-0}
+	l2=${2:-0}
+	l3=${3:-0}
+	set -- $right
+	r1=${1:-0}
+	r2=${2:-0}
+	r3=${3:-0}
+	IFS=$oldifs
+	if [ "$l1" -gt "$r1" ]; then echo 1; return; fi
+	if [ "$l1" -lt "$r1" ]; then echo -1; return; fi
+	if [ "$l2" -gt "$r2" ]; then echo 1; return; fi
+	if [ "$l2" -lt "$r2" ]; then echo -1; return; fi
+	if [ "$l3" -gt "$r3" ]; then echo 1; return; fi
+	if [ "$l3" -lt "$r3" ]; then echo -1; return; fi
+	echo 0
+}
+
 WORKDIR=$(mktemp -d)
 trap 'rm -rf "$WORKDIR"' EXIT
 
 ARCHIVE="$WORKDIR/noctman.tar.gz"
 URL="https://github.com/LiveDieRepeatDev/NoctMan/archive/${REF}.tar.gz"
 
-printf '%s\n' "Downloading NoctMan ${REF} from GitHub…"
-download "$URL" "$ARCHIVE"
+if [ -n "${NOCTMAN_SELF_UPDATE_ARCHIVE:-}" ]; then
+	cp "$NOCTMAN_SELF_UPDATE_ARCHIVE" "$ARCHIVE"
+else
+	printf '%s\n' "Downloading NoctMan ${REF} from GitHub…"
+	download "$URL" "$ARCHIVE"
+fi
 
 tar -tzf "$ARCHIVE" >/dev/null
 tar -xzf "$ARCHIVE" -C "$WORKDIR"
@@ -86,6 +119,16 @@ fi
 if ! grep -q '^name = "NoctMan"' "$SRC/plugin.toml"; then
 	printf '%s\n' "Downloaded plugin.toml is not named NoctMan." >&2
 	exit 1
+fi
+
+INSTALLED_VERSION=$(parse_version "$PLUGIN_DIR/plugin.toml")
+REMOTE_VERSION=$(parse_version "$SRC/plugin.toml")
+if [ -n "$INSTALLED_VERSION" ] && [ -n "$REMOTE_VERSION" ]; then
+	CMP=$(compare_version "$REMOTE_VERSION" "$INSTALLED_VERSION")
+	if [ "$CMP" -lt 0 ]; then
+		printf '%s\n' "Refusing to downgrade NoctMan from ${INSTALLED_VERSION} to ${REMOTE_VERSION}." >&2
+		exit 1
+	fi
 fi
 
 BACKUP="$DATA_DIR/self-update-backup"

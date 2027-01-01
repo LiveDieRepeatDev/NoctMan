@@ -105,21 +105,24 @@ export PATH
 $(sed '/^exec /d' "$ROOT/NoctMan/open-pacman.sh")
 EOF
 chmod +x "$TMP/open-pacman-test.sh"
-OUT=$("$TMP/open-pacman-test.sh" linux noctalia)
+OUT=$("$TMP/open-pacman-test.sh")
 echo "$OUT"
-echo "$OUT" | grep -q "MOCK_SUDO pacman -Sy -- linux noctalia"
-echo "$OUT" | grep -q "MOCK_PACMAN -Sy -- linux noctalia"
-EMPTY_OUT=$("$TMP/open-pacman-test.sh" || true)
-echo "$EMPTY_OUT" | grep -q "No packages selected"
-if echo "$EMPTY_OUT" | grep -q "MOCK_PACMAN"; then
-	echo "empty pacman selection must not start pacman" >&2
+echo "$OUT" | grep -q "MOCK_SUDO pacman -Syu"
+echo "$OUT" | grep -q "MOCK_PACMAN -Syu"
+IGNORE_OUT=$("$TMP/open-pacman-test.sh" --ignore pacman)
+echo "$IGNORE_OUT"
+echo "$IGNORE_OUT" | grep -q "MOCK_SUDO pacman -Syu --ignore pacman"
+echo "$IGNORE_OUT" | grep -q "MOCK_PACMAN -Syu --ignore pacman"
+if grep -E 'pacman -Sy --' "$ROOT/NoctMan/open-pacman.sh"; then
+	echo "open-pacman.sh must not use a partial pacman -Sy install" >&2
 	exit 1
 fi
 if grep -E '^[[:space:]]*sudo pacman .*--noconfirm' "$ROOT/NoctMan/open-pacman.sh"; then
 	echo "open-pacman.sh must not pass --noconfirm" >&2
 	exit 1
 fi
-grep -q 'sudo pacman -Sy -- "\$@"' "$ROOT/NoctMan/open-pacman.sh"
+grep -q 'sudo pacman -Syu$' "$ROOT/NoctMan/open-pacman.sh"
+grep -q 'sudo pacman -Syu --ignore "\$ignore"' "$ROOT/NoctMan/open-pacman.sh"
 
 echo "== mock terminal yay action =="
 cat > "$TMP/yay" <<'EOF'
@@ -138,20 +141,22 @@ export PATH
 $(sed '/^exec /d' "$ROOT/NoctMan/open-yay.sh")
 EOF
 chmod +x "$TMP/open-yay-test.sh"
-YAY_OUT=$("$TMP/open-yay-test.sh" yay noctalia-git)
+YAY_OUT=$("$TMP/open-yay-test.sh")
 echo "$YAY_OUT"
-echo "$YAY_OUT" | grep -q "MOCK_YAY -S -- yay noctalia-git"
-YAY_EMPTY=$("$TMP/open-yay-test.sh" || true)
-echo "$YAY_EMPTY" | grep -q "No packages selected"
-if echo "$YAY_EMPTY" | grep -q "MOCK_YAY"; then
-	echo "empty yay selection must not start yay" >&2
+echo "$YAY_OUT" | grep -q "MOCK_YAY -Sua"
+YAY_IGNORE=$("$TMP/open-yay-test.sh" --ignore google-chrome)
+echo "$YAY_IGNORE"
+echo "$YAY_IGNORE" | grep -q "MOCK_YAY -Sua --ignore google-chrome"
+if grep -E 'yay -S --' "$ROOT/NoctMan/open-yay.sh"; then
+	echo "open-yay.sh must not use yay -S with selected names" >&2
 	exit 1
 fi
 if grep -E '^[[:space:]]*yay .*--noconfirm' "$ROOT/NoctMan/open-yay.sh"; then
 	echo "open-yay.sh must not pass --noconfirm" >&2
 	exit 1
 fi
-grep -q 'yay -S -- "\$@"' "$ROOT/NoctMan/open-yay.sh"
+grep -q 'yay -Sua$' "$ROOT/NoctMan/open-yay.sh"
+grep -q 'yay -Sua --ignore "\$ignore"' "$ROOT/NoctMan/open-yay.sh"
 
 echo "== mock sequential both action =="
 cat > "$TMP/open-both-test.sh" <<EOF
@@ -161,10 +166,14 @@ export PATH
 $(sed '/^exec /d' "$ROOT/NoctMan/open-both.sh")
 EOF
 chmod +x "$TMP/open-both-test.sh"
-BOTH_OUT=$("$TMP/open-both-test.sh" 1 linux yay)
+BOTH_OUT=$("$TMP/open-both-test.sh")
 echo "$BOTH_OUT"
-echo "$BOTH_OUT" | grep -q "MOCK_SUDO pacman -Sy -- linux"
-echo "$BOTH_OUT" | grep -q "MOCK_YAY -S -- yay"
+echo "$BOTH_OUT" | grep -q "MOCK_SUDO pacman -Syu"
+echo "$BOTH_OUT" | grep -q "MOCK_YAY -Sua"
+BOTH_IGNORE=$("$TMP/open-both-test.sh" pacman google-chrome)
+echo "$BOTH_IGNORE"
+echo "$BOTH_IGNORE" | grep -q "MOCK_SUDO pacman -Syu --ignore pacman"
+echo "$BOTH_IGNORE" | grep -q "MOCK_YAY -Sua --ignore google-chrome"
 python3 - <<PY
 text = """$BOTH_OUT"""
 assert text.find("MOCK_PACMAN") < text.find("MOCK_YAY"), "both must run pacman before yay"
@@ -200,6 +209,26 @@ fi
 grep -q 'https://github.com/LiveDieRepeatDev/NoctMan/archive/' "$ROOT/NoctMan/self-update.sh"
 grep -q 'LiveDieRepeatDev/NoctMan' "$ROOT/README.md"
 grep -q 'https://github.com/LiveDieRepeatDev/NoctMan.git' "$ROOT/README.md"
+if grep -q 'Update NoctMan' "$ROOT/NoctMan/panel.luau" "$ROOT/NoctMan/translations/en.json"; then
+	echo "self-update must be automatic, without an Update NoctMan button" >&2
+	exit 1
+fi
+grep -q 'applySelfUpdate()' "$ROOT/NoctMan/service.luau"
+grep -q 'shouldInstall' "$ROOT/NoctMan/service.luau"
+
+echo "== refuse self-update downgrade =="
+DOWN=$(mktemp -d)
+mkdir -p "$DOWN/plugin" "$DOWN/data" "$DOWN/src/NoctMan-old/NoctMan"
+cp -a "$ROOT/NoctMan"/. "$DOWN/plugin/"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.1.1"' > "$DOWN/src/NoctMan-old/NoctMan/plugin.toml"
+tar -czf "$DOWN/old.tar.gz" -C "$DOWN/src" NoctMan-old
+if NOCTMAN_SELF_UPDATE_ARCHIVE="$DOWN/old.tar.gz" sh "$ROOT/NoctMan/self-update.sh" "$DOWN/plugin" "$DOWN/data" "old"; then
+	echo "self-update must refuse a downgrade" >&2
+	rm -rf "$DOWN"
+	exit 1
+fi
+grep -q '^version = "1.2.0"' "$DOWN/plugin/plugin.toml"
+rm -rf "$DOWN"
 
 echo "== manifest =="
 python3 - <<PY

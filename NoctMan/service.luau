@@ -5,7 +5,8 @@
 -- finishes, including startup, the scheduled interval, and the recheck after
 -- pacman or yay finishes an update.
 -- Never runs pacman -Sy as root and never installs or upgrades packages.
--- Self-update only checks GitHub; applying an update is user-started.
+-- Self-update checks GitHub on the same occasions as package checks and
+-- installs a newer plugin copy automatically. It never uses sudo.
 
 local parse = require("./lib/parse.luau")
 local aur = require("./lib/aur.luau")
@@ -399,6 +400,8 @@ local function runChecks()
 	end
 end
 
+local checkSelfUpdate
+
 local function considerChecks(becameOnline)
 	local should, reason = schedule.shouldCheck({
 		online = snapshot.online,
@@ -423,8 +426,13 @@ local function considerChecks(becameOnline)
 		forceNext = false
 		noctalia.log("noctman check: " .. reason .. " (pacman, then yay)")
 		runChecks()
+		-- Same occasions as the package check: look for a newer NoctMan and
+		-- install it automatically when the copy install is writable.
+		checkSelfUpdate(true)
 	end
 end
+
+local applySelfUpdate
 
 local function githubHeaders()
 	return {
@@ -450,8 +458,11 @@ local function finishRemote(remote)
 		recordCommit(remote.commit)
 		installed.commit = remote.commit
 	end
-	updateSnapshot.available = selfupdate.isNewer(installed, remote)
+	updateSnapshot.available = selfupdate.shouldInstall(installed, remote)
 	setUpdatePhase("ready", nil)
+	if updateSnapshot.available then
+		applySelfUpdate()
+	end
 end
 
 local function fetchRemoteToml(remote, commitSha)
@@ -511,7 +522,7 @@ local function fetchMainCommit(remote)
 	end
 end
 
-local function checkSelfUpdate(force)
+checkSelfUpdate = function(force)
 	if selfUpdateChecking or applyingUpdate then
 		return
 	end
@@ -547,12 +558,25 @@ local function checkSelfUpdate(force)
 	end
 end
 
-local function applySelfUpdate()
+applySelfUpdate = function()
 	if applyingUpdate then
 		return
 	end
 	if updateSnapshot.available ~= true or updateSnapshot.remoteRef == nil then
-		setUpdatePhase("error", "no newer NoctMan release or commit is available")
+		return
+	end
+	local installed = {
+		version = localVersion(),
+		commit = installedCommit(),
+	}
+	local remote = {
+		version = updateSnapshot.remoteVersion,
+		commit = updateSnapshot.remoteCommit,
+		ref = updateSnapshot.remoteRef,
+	}
+	if not selfupdate.shouldInstall(installed, remote) then
+		updateSnapshot.available = false
+		setUpdatePhase("ready", nil)
 		return
 	end
 	local pluginDir = noctalia.pluginDir()
@@ -561,6 +585,14 @@ local function applySelfUpdate()
 		setUpdatePhase("error", "could not find the installed plugin directory")
 		return
 	end
+	local probe = pluginDir .. "/.noctman-write-test"
+	local wrote = noctalia.writeFile(probe, "ok\n")
+	if not wrote then
+		setUpdatePhase("error", noctalia.tr("panel.self_update_readonly"))
+		noctalia.notify(noctalia.tr("title"), noctalia.tr("panel.self_update_readonly"))
+		return
+	end
+	noctalia.removeFile(probe)
 	applyingUpdate = true
 	setUpdatePhase("updating", nil)
 	local script = pluginDir .. "/self-update.sh"
@@ -645,7 +677,9 @@ local function setOnline(online)
 		return
 	end
 	considerChecks(becameOnline)
-	checkSelfUpdate(false)
+	if becameOnline then
+		checkSelfUpdate(true)
+	end
 end
 
 function probeConnectivity()
@@ -692,10 +726,6 @@ local function handleRequest(value)
 	elseif value.action == "set_interval" then
 		applyInterval(value.hours)
 		considerChecks(false)
-	elseif value.action == "check_self_update" then
-		checkSelfUpdate(true)
-	elseif value.action == "apply_self_update" then
-		applySelfUpdate()
 	end
 end
 
@@ -780,7 +810,6 @@ function update()
 	probeConnectivity()
 	if snapshot.online then
 		considerChecks(false)
-		checkSelfUpdate(false)
 	end
 end
 
@@ -800,9 +829,5 @@ function onIpc(event, payload)
 		handleRequest({ nonce = lastRequestNonce + 1, action = "check" })
 	elseif event == "set_interval" then
 		handleRequest({ nonce = lastRequestNonce + 1, action = "set_interval", hours = payload })
-	elseif event == "check_self_update" then
-		handleRequest({ nonce = lastRequestNonce + 1, action = "check_self_update" })
-	elseif event == "apply_self_update" then
-		handleRequest({ nonce = lastRequestNonce + 1, action = "apply_self_update" })
 	end
 end

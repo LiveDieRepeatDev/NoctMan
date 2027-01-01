@@ -1,48 +1,34 @@
 #!/bin/sh
-# Sequential interactive updates: selected pacman packages first, then selected
-# AUR packages. Each step keeps its confirmation prompt. yay starts only after
-# pacman exits successfully. Never passes --noconfirm.
+# Sequential interactive full upgrades: pacman first, then yay.
+# Each step keeps its confirmation prompt. yay starts only after pacman exits
+# successfully. Unchecked names are passed with --ignore. Never --noconfirm.
+# Usage: open-both.sh [pacman-ignore-csv] [aur-ignore-csv]
+# An empty or omitted ignore list means every package on that side is selected.
 
-PACMAN_COUNT=$1
-shift
+pacman_ignore=${1:-}
+aur_ignore=${2:-}
 
-if [ -z "$PACMAN_COUNT" ] || [ "$PACMAN_COUNT" -lt 1 ] 2>/dev/null; then
-	printf '%s\n' "No pacman packages selected for the combined update."
+validate_ignore() {
+	list=$1
+	[ -n "$list" ] || return 0
+	oldifs=$IFS
+	IFS=,
+	for name in $list; do
+		case "$name" in
+			""|-*|*[!A-Za-z0-9@._+:-]*)
+				IFS=$oldifs
+				printf '%s\n' "Refusing unsafe package name: $name"
+				return 1
+				;;
+		esac
+	done
+	IFS=$oldifs
+	return 0
+}
+
+if ! validate_ignore "$pacman_ignore" || ! validate_ignore "$aur_ignore"; then
 	exec "${SHELL:-/bin/bash}" -l
 fi
-
-pacman_args=""
-i=0
-while [ "$i" -lt "$PACMAN_COUNT" ]; do
-	if [ "$#" -eq 0 ]; then
-		printf '%s\n' "Combined update is missing pacman package names."
-		exec "${SHELL:-/bin/bash}" -l
-	fi
-	name=$1
-	shift
-	case "$name" in
-		""|-*|*[!A-Za-z0-9@._+:-]*)
-			printf '%s\n' "Refusing unsafe package name: $name"
-			exec "${SHELL:-/bin/bash}" -l
-			;;
-	esac
-	pacman_args="$pacman_args $name"
-	i=$((i + 1))
-done
-
-if [ "$#" -eq 0 ]; then
-	printf '%s\n' "No AUR packages selected for the combined update."
-	exec "${SHELL:-/bin/bash}" -l
-fi
-
-for name in "$@"; do
-	case "$name" in
-		""|-*|*[!A-Za-z0-9@._+:-]*)
-			printf '%s\n' "Refusing unsafe package name: $name"
-			exec "${SHELL:-/bin/bash}" -l
-			;;
-	esac
-done
 
 if ! command -v pacman >/dev/null 2>&1; then
 	printf '%s\n' "pacman is not available on PATH."
@@ -59,14 +45,19 @@ if ! command -v yay >/dev/null 2>&1; then
 	exec "${SHELL:-/bin/bash}" -l
 fi
 
-printf '%s\n' "Step 1 of 2: interactive pacman for the selected repository packages."
+printf '%s\n' "Step 1 of 2: interactive pacman system upgrade."
 printf '%s\n' "Review the list, then confirm or cancel."
 printf '%s\n' "Nothing is upgraded unless you accept pacman's prompt."
+if [ -n "$pacman_ignore" ]; then
+	printf '%s\n' "Ignoring unchecked packages: $pacman_ignore"
+fi
 printf '%s\n' ""
 
-# Word-splitting is intentional: names were validated above.
-# shellcheck disable=SC2086
-sudo pacman -Sy -- $pacman_args
+if [ -n "$pacman_ignore" ]; then
+	sudo pacman -Syu --ignore "$pacman_ignore"
+else
+	sudo pacman -Syu
+fi
 pacman_status=$?
 
 printf '%s\n' ""
@@ -78,12 +69,19 @@ if [ "$pacman_status" -ne 0 ]; then
 	exec "${SHELL:-/bin/bash}" -l
 fi
 
-printf '%s\n' "Step 2 of 2: interactive yay for the selected AUR packages."
+printf '%s\n' "Step 2 of 2: interactive yay AUR upgrade."
 printf '%s\n' "Review the list, then confirm or cancel."
 printf '%s\n' "Nothing is upgraded unless you accept yay's prompt."
+if [ -n "$aur_ignore" ]; then
+	printf '%s\n' "Ignoring unchecked packages: $aur_ignore"
+fi
 printf '%s\n' ""
 
-yay -S -- "$@"
+if [ -n "$aur_ignore" ]; then
+	yay -Sua --ignore "$aur_ignore"
+else
+	yay -Sua
+fi
 yay_status=$?
 
 printf '%s\n' ""

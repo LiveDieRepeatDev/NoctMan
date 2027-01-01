@@ -1,6 +1,6 @@
 --!nonstrict
 -- Package selection for the updates panel. Every listed package starts
--- selected. Unchecked names are left out of the launch list.
+-- selected. Unchecked names are ignored by the full upgrade commands.
 
 local M = {}
 
@@ -41,6 +41,24 @@ function M.selectedNames(packages, selectedMap)
 	for _, pkg in ipairs(packages) do
 		local name = M.packageName(pkg)
 		if name ~= nil and name ~= "" and map[name] ~= false then
+			table.insert(names, name)
+		end
+	end
+	return names
+end
+
+function M.excludedNames(packages, selectedMap)
+	local names = {}
+	if type(packages) ~= "table" then
+		return names
+	end
+	local map = selectedMap
+	if type(map) ~= "table" then
+		map = {}
+	end
+	for _, pkg in ipairs(packages) do
+		local name = M.packageName(pkg)
+		if name ~= nil and name ~= "" and map[name] == false then
 			table.insert(names, name)
 		end
 	end

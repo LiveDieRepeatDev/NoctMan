@@ -89,7 +89,7 @@ Install with the copy or path-source steps above. A Noctalia git source looks up
 - Left click opens the updates panel. Right click checks now.
 - The panel lists pending packages with a checkbox on each row. All updates start selected. **Select all** checks or unchecks every listed package.
 - Choose **Update pacman**, **Update AUR**, or **Update both**. The plugin does not guess. If nothing is selected for the chosen action, it does not start an update.
-- **Update both** runs the selected pacman packages first, then the selected AUR packages, and starts yay only if pacman exits successfully. Each step stays interactive.
+- **Update both** runs the pacman upgrade first, then the AUR upgrade, and starts yay only if pacman exits successfully. Each step stays interactive.
 
 ## Settings
 
@@ -110,25 +110,32 @@ The bar widget can set its own glyph, whether to show the counts, and what a lef
 
 ## How to update packages
 
-NoctMan only reports updates. To apply them, open the panel, leave the packages you want selected, and start the matching action, or run the same commands yourself:
+NoctMan only reports updates. To apply them, open the panel, leave the packages you want selected, and start the matching action, or run the same commands yourself.
 
-- Selected repository packages: `sudo pacman -Sy -- <selected names>`
-- Selected AUR packages: `yay -S -- <selected names>`
+If every listed package is selected, NoctMan uses the original full upgrade commands:
 
-Unchecked packages are omitted from those commands. Pacman and yay keep their confirmation prompts. The plugin never passes `--noconfirm`. Review the list and confirm. After pacman or yay finishes, NoctMan rechecks pacman, then yay.
+- Repository packages: `sudo pacman -Syu`
+- AUR packages: `yay -Sua`
 
-Leaving some repository packages unchecked is a partial upgrade. Arch expects a full system upgrade in normal use; use the checkboxes when you intend to hold packages back.
+If some packages are unchecked, NoctMan still runs the full upgrade and ignores only the unchecked names:
+
+- Repository packages: `sudo pacman -Syu --ignore <unchecked names>`
+- AUR packages: `yay -Sua --ignore <unchecked names>`
+
+`--ignore` takes a comma-separated list. Pacman and yay keep their confirmation prompts. The plugin never passes `--noconfirm`. Review the list and confirm. After pacman or yay finishes, NoctMan rechecks pacman, then yay.
 
 ## How NoctMan updates itself
 
-Self-update replaces the installed plugin files. It does not upgrade system packages and it does not run as root.
+Self-update is automatic. It replaces the installed plugin files. It does not upgrade system packages and it does not run as root.
 
-1. While online, NoctMan asks the public GitHub API for the latest release of [LiveDieRepeatDev/NoctMan](https://github.com/LiveDieRepeatDev/NoctMan). The repository is public, so the request is unauthenticated.
-2. If that repository has no release, NoctMan uses the latest commit on `main`.
-3. It compares the remote `plugin.toml` version, and the recorded commit when one is known, with the installed copy.
-4. The panel shows when a newer release or commit is available. **Update NoctMan** starts the install. Nothing is applied until you click that button.
-5. `self-update.sh` downloads `https://github.com/LiveDieRepeatDev/NoctMan/archive/<ref>.tar.gz`, checks that the archive is the NoctMan plugin (`caleb/pacman-updates`), copies the files into the installed plugin directory, and keeps a backup under the plugin data directory.
+On the same occasions NoctMan checks for package updates — when the machine comes online, and on the scheduled check — it also asks the public GitHub API for [LiveDieRepeatDev/NoctMan](https://github.com/LiveDieRepeatDev/NoctMan). The repository is public, so the request is unauthenticated.
 
-This path is meant for a copy install at `~/.local/share/noctalia/plugins/NoctMan`. A path source is treated as read-only by Noctalia; update that checkout with git instead. After the files change, reload Noctalia if the bar does not pick them up.
+1. NoctMan looks up the latest release. If that repository has no release, it uses the latest commit on `main`.
+2. It reads the remote `plugin.toml` version and compares it with the installed version.
+3. The remote copy is newer when its version is higher, or when the versions match and the recorded commit differs. An older remote version is never installed.
+4. If a newer copy is available and the plugin directory is writable, `self-update.sh` downloads `https://github.com/LiveDieRepeatDev/NoctMan/archive/<ref>.tar.gz`, checks that the archive is the NoctMan plugin (`caleb/pacman-updates`), copies the files into the installed plugin directory, and keeps a backup under the plugin data directory.
+5. NoctMan then notifies you that Noctalia needs a reload to load the new files.
+
+This path is meant for a copy install at `~/.local/share/noctalia/plugins/NoctMan`. A path source is treated as read-only by Noctalia, so NoctMan leaves those files alone and reports that the install cannot update itself. Update that checkout with git instead.
 
 Clone URL: `https://github.com/LiveDieRepeatDev/NoctMan.git`

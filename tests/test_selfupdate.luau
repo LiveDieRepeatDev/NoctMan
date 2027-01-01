@@ -31,6 +31,10 @@ assertEq(selfupdate.isNewer({ version = "1.1.1" }, { version = "1.2.0", commit =
 assertEq(selfupdate.isNewer({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "bbb" }), true, "same version newer commit")
 assertEq(selfupdate.isNewer({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "aaa" }), false, "same version and commit")
 assertEq(selfupdate.isNewer({ version = "1.2.0" }, { version = "1.2.0", commit = "bbb" }), false, "unknown local commit does not force an update")
+assertEq(selfupdate.isNewer({ version = "1.2.0", commit = "aaa" }, { version = "1.1.1", commit = "6fb13f3" }), false, "older remote version is not newer")
+assertEq(selfupdate.isDowngrade("1.2.0", "1.1.1"), true, "1.1.1 is a downgrade from 1.2.0")
+assertEq(selfupdate.shouldInstall({ version = "1.2.0", commit = "aaa" }, { version = "1.1.1", commit = "6fb13f3" }), false, "do not install an older remote version")
+assertEq(selfupdate.shouldInstall({ version = "1.1.1" }, { version = "1.2.0", commit = "abc" }), true, "install a newer remote version")
 assertEq(selfupdate.CLONE_URL, "https://github.com/LiveDieRepeatDev/NoctMan.git", "clone url")
 
 if failed > 0 then

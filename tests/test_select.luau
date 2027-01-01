@@ -40,29 +40,39 @@ assertEq(selectLib.allSelected(pacmanPackages, {}), true, "select all is on by d
 local unchecked = { pacman = false, ["google-chrome"] = false }
 assertEq(joined(selectLib.selectedNames(pacmanPackages, unchecked)), "linux,noctalia", "unchecked pacman package is excluded")
 assertEq(joined(selectLib.selectedNames(yayPackages, unchecked)), "yay,noctalia-git", "unchecked AUR package is excluded")
+assertEq(joined(selectLib.excludedNames(pacmanPackages, unchecked)), "pacman", "unchecked pacman name is ignored")
+assertEq(joined(selectLib.excludedNames(yayPackages, unchecked)), "google-chrome", "unchecked AUR name is ignored")
 
 local none = selectLib.setAll(pacmanPackages, {}, false)
 assertEq(selectLib.noneSelected(pacmanPackages, none), true, "select all off clears the list")
 assertEq(launch.plan("pacman", selectLib.selectedNames(pacmanPackages, none), {}).ok, false, "empty pacman selection does not launch")
 assertEq(launch.plan("yay", {}, selectLib.selectedNames(yayPackages, selectLib.setAll(yayPackages, {}, false))).error, "nothing_selected", "empty yay selection does not launch")
 
-local pacmanPlan = launch.plan("pacman", { "linux", "noctalia" }, { "yay" })
-assertEq(pacmanPlan.ok, true, "pacman plan accepts selected names")
-assertEq(joined(pacmanPlan.pacmanNames), "linux,noctalia", "pacman plan keeps only selected pacman names")
-assertEq(#pacmanPlan.aurNames, 0, "pacman plan does not pass AUR names")
+local pacmanPlan = launch.plan("pacman", { "linux", "noctalia" }, { "yay" }, { "pacman" }, {})
+assertEq(pacmanPlan.ok, true, "pacman plan accepts a partial selection")
+assertEq(joined(pacmanPlan.pacmanIgnore), "pacman", "pacman plan ignores unchecked names")
+assertEq(pacmanPlan.fullPacman, false, "partial pacman selection is not the bare full command")
 
-local yayPlan = launch.plan("yay", { "linux" }, { "yay", "noctalia-git" })
-assertEq(joined(yayPlan.aurNames), "yay,noctalia-git", "yay plan keeps only selected AUR names")
+local fullPacman = launch.plan("pacman", { "linux", "pacman", "noctalia" }, {}, {}, {})
+assertEq(fullPacman.fullPacman, true, "all pacman packages selected uses the original full upgrade")
+assertEq(#fullPacman.pacmanIgnore, 0, "full pacman upgrade has no ignore list")
 
-local bothPlan = launch.plan("both", { "linux" }, { "yay" })
+local yayPlan = launch.plan("yay", { "linux" }, { "yay", "noctalia-git" }, {}, { "google-chrome" })
+assertEq(joined(yayPlan.aurIgnore), "google-chrome", "yay plan ignores unchecked AUR names")
+
+local fullYay = launch.plan("yay", {}, { "yay", "google-chrome", "noctalia-git" }, {}, {})
+assertEq(fullYay.fullAur, true, "all AUR packages selected uses yay -Sua")
+
+local bothPlan = launch.plan("both", { "linux" }, { "yay" }, { "pacman" }, { "google-chrome" })
 assertEq(bothPlan.script, "open-both.sh", "both uses the sequential script")
-assertEq(joined(bothPlan.pacmanNames), "linux", "both passes selected pacman names")
-assertEq(joined(bothPlan.aurNames), "yay", "both passes selected AUR names")
+assertEq(joined(bothPlan.pacmanIgnore), "pacman", "both ignores unchecked pacman names")
+assertEq(joined(bothPlan.aurIgnore), "google-chrome", "both ignores unchecked AUR names")
 
-assertEq(launch.plan("both", {}, {}).ok, false, "both with nothing selected does not launch")
+assertEq(launch.plan("both", {}, {}, {}, {}).ok, false, "both with nothing selected does not launch")
 assertEq(launch.validName("linux"), true, "plain package name is valid")
 assertEq(launch.validName("-Syu"), false, "flag-like name is rejected")
-assertEq(launch.plan(nil, { "linux" }, { "yay" }).error, "choose_target", "missing launch choice does not guess")
+assertEq(launch.plan(nil, { "linux" }, { "yay" }, {}, {}).error, "choose_target", "missing launch choice does not guess")
+assertEq(launch.ignoreList({ "pacman", "linux" }), "pacman,linux", "ignore list is comma separated")
 
 if failed > 0 then
 	error(tostring(failed) .. " select tests failed")
