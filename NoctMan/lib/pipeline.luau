@@ -66,6 +66,17 @@ function M.startAurRetry(state)
 	return "yay"
 end
 
+M.AUR_RETRY_LIMIT = 3
+M.AUR_RETRY_BASE_MS = 30000
+
+function M.aurRetryDelayMs(attempt)
+	local n = tonumber(attempt) or 1
+	if n < 1 then
+		n = 1
+	end
+	return M.AUR_RETRY_BASE_MS * (2 ^ (n - 1))
+end
+
 function M.shouldRetryAur(opts)
 	if opts == nil or opts.busy == true or opts.pacmanOk ~= true or opts.aurOk == true then
 		return false
@@ -75,6 +86,13 @@ function M.shouldRetryAur(opts)
 	end
 	local err = opts.aurError or ""
 	if string.find(err, "not found", 1, true) ~= nil then
+		return false
+	end
+	local attempts = tonumber(opts.attempts) or 0
+	if attempts >= M.AUR_RETRY_LIMIT then
+		return false
+	end
+	if opts.nowMs ~= nil and opts.nextRetryMs ~= nil and opts.nowMs < opts.nextRetryMs then
 		return false
 	end
 	return true

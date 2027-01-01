@@ -90,10 +90,13 @@ cleanup() {
 	status=$?
 	trap - EXIT
 	if [ "$status" -ne 0 ] && [ "$BACKUP_READY" = 1 ] && [ -d "$BACKUP" ]; then
-		rm -rf "$PLUGIN_DIR"
-		mkdir -p "$PLUGIN_DIR"
-		cp -a "$BACKUP"/. "$PLUGIN_DIR"/ || true
-		printf '%s\n' "Restored the previous NoctMan files after a failed update." >&2
+		# Copy the backup over the install. Do not delete the plugin directory
+		# first: the backup is the only known-good copy.
+		if cp -a "$BACKUP"/. "$PLUGIN_DIR"/; then
+			printf '%s\n' "Restored the previous NoctMan files after a failed update." >&2
+		else
+			printf '%s\n' "Could not restore the previous NoctMan files. The backup is still at ${BACKUP}." >&2
+		fi
 	fi
 	rm -rf "$WORKDIR"
 	exit "$status"

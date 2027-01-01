@@ -310,6 +310,44 @@ grep -q '^old$' "$RESTORE/plugin/marker.txt"
 grep -q '^version = "1.2.0"' "$RESTORE/plugin/plugin.toml"
 rm -rf "$RESTORE"
 
+echo "== failed restore does not erase the plugin =="
+KEEP=$(mktemp -d)
+mkdir -p "$KEEP/plugin" "$KEEP/data" "$KEEP/bin" "$KEEP/src/NoctMan-new/NoctMan"
+printf '%s\n' 'old' > "$KEEP/plugin/marker.txt"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.0"' > "$KEEP/plugin/plugin.toml"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.3.0"' > "$KEEP/src/NoctMan-new/NoctMan/plugin.toml"
+tar -czf "$KEEP/new.tar.gz" -C "$KEEP/src" NoctMan-new
+REAL_CP=$(command -v cp)
+cat > "$KEEP/bin/cp" <<EOF
+#!/bin/sh
+dest=
+for arg in "\$@"; do
+	dest=\$arg
+done
+case "\$dest" in
+	"$KEEP/plugin"|"$KEEP/plugin"/)
+		echo "simulated copy failure" >&2
+		exit 1
+		;;
+esac
+exec "$REAL_CP" "\$@"
+EOF
+chmod +x "$KEEP/bin/cp"
+KEEP_OUT=$(PATH="$KEEP/bin:$PATH" NOCTMAN_SELF_UPDATE_ARCHIVE="$KEEP/new.tar.gz" \
+	sh "$ROOT/NoctMan/self-update.sh" "$KEEP/plugin" "$KEEP/data" "dddddddddddddddddddddddddddddddddddddddd" 2>&1 || true)
+echo "$KEEP_OUT"
+echo "$KEEP_OUT" | grep -q "Could not restore the previous NoctMan files"
+if echo "$KEEP_OUT" | grep -q "Restored the previous NoctMan files"; then
+	echo "failed restore must not report success" >&2
+	rm -rf "$KEEP"
+	exit 1
+fi
+test -d "$KEEP/plugin"
+test -f "$KEEP/plugin/plugin.toml"
+test -d "$KEEP/data/self-update-backup"
+grep -q '^old$' "$KEEP/data/self-update-backup/marker.txt"
+rm -rf "$KEEP"
+
 echo "== manifest =="
 python3 - <<PY
 import tomllib, pathlib, json
