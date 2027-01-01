@@ -9,6 +9,7 @@ M.REPO_URL = "https://github.com/LiveDieRepeatDev/NoctMan"
 M.CLONE_URL = "https://github.com/LiveDieRepeatDev/NoctMan.git"
 M.RELEASES_URL = "https://api.github.com/repos/LiveDieRepeatDev/NoctMan/releases/latest"
 M.COMMIT_URL = "https://api.github.com/repos/LiveDieRepeatDev/NoctMan/commits/main"
+M.COMMIT_REF_URL = "https://api.github.com/repos/LiveDieRepeatDev/NoctMan/commits/%s"
 M.PLUGIN_TOML_URL = "https://raw.githubusercontent.com/LiveDieRepeatDev/NoctMan/%s/NoctMan/plugin.toml"
 M.ARCHIVE_URL = "https://github.com/LiveDieRepeatDev/NoctMan/archive/%s.tar.gz"
 M.COMPARE_URL = "https://api.github.com/repos/LiveDieRepeatDev/NoctMan/compare/%s...%s"
@@ -93,14 +94,17 @@ function M.parseCompare(body)
 	if type(body) ~= "string" then
 		return nil
 	end
-	local status = string.match(body, '"status"%s*:%s*"([^"]+)"')
+	-- The compare object's status is the one next to ahead_by. Per-file
+	-- statuses come later and must not win, including on one compact line.
+	local head = string.match(body, "^(.-)%s*\"files\"%s*:") or body
+	local status = string.match(head, '"status"%s*:%s*"([^"]+)"')
 	if status == nil or status == "" then
 		return nil
 	end
 	return {
 		status = status,
-		aheadBy = tonumber(string.match(body, '"ahead_by"%s*:%s*(%d+)')),
-		behindBy = tonumber(string.match(body, '"behind_by"%s*:%s*(%d+)')),
+		aheadBy = tonumber(string.match(head, '"ahead_by"%s*:%s*(%d+)')),
+		behindBy = tonumber(string.match(head, '"behind_by"%s*:%s*(%d+)')),
 	}
 end
 
@@ -157,8 +161,47 @@ function M.isDowngrade(installedVersion, remoteVersion)
 	return M.compareVersion(remoteVersion, installedVersion) < 0
 end
 
+-- A release or commit install must record the same SHA that the archive uses.
+-- mainSha is ignored: a release must not be labeled with the latest main commit.
+function M.bindRelease(release, tagSha, _mainSha)
+	if type(release) ~= "table" or type(tagSha) ~= "string" or tagSha == "" then
+		return nil
+	end
+	return {
+		kind = "release",
+		tag = release.tag,
+		version = release.version,
+		ref = tagSha,
+		commit = tagSha,
+		sha = tagSha,
+	}
+end
+
+function M.bindCommit(sha)
+	if type(sha) ~= "string" or sha == "" then
+		return nil
+	end
+	return {
+		kind = "commit",
+		ref = sha,
+		commit = sha,
+		sha = sha,
+	}
+end
+
+-- Never mark an unknown local tree as the remote commit just because versions match.
+function M.shouldAdoptRemoteCommit(_installedCommit, _remoteVersion, _localVersion)
+	return false
+end
+
 function M.shouldInstall(installed, remote)
-	if M.isDowngrade(installed ~= nil and installed.version or nil, remote ~= nil and remote.version or nil) then
+	if type(remote) ~= "table" then
+		return false
+	end
+	if type(remote.ref) == "string" and type(remote.commit) == "string" and remote.ref ~= remote.commit then
+		return false
+	end
+	if M.isDowngrade(installed ~= nil and installed.version or nil, remote.version) then
 		return false
 	end
 	return M.isNewer(installed, remote)
@@ -174,6 +217,10 @@ end
 
 function M.compareUrl(installedCommit, remoteCommit)
 	return string.format(M.COMPARE_URL, installedCommit, remoteCommit)
+end
+
+function M.commitRefUrl(ref)
+	return string.format(M.COMMIT_REF_URL, ref)
 end
 
 return M

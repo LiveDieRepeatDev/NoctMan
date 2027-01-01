@@ -71,9 +71,14 @@ assert 'noctalia.runAsync({ "checkupdates" }' in run_checks_body
 assert "startAurCheck()" in run_checks_body
 assert "runAurCheck()" not in run_checks_body
 assert "runChecks()" in consider_body
-assert "runAurCheck()" not in consider_body
 assert "considerAurCheck" not in text
 assert "considerBoth" not in text
+# A later AUR retry may call runAurCheck, but only after startAurRetry,
+# which requires the pacman check to have already finished.
+retry_at = consider_body.find("runAurCheck()")
+if retry_at != -1:
+    assert "pipeline.startAurRetry" in consider_body
+    assert consider_body.find("pipeline.startAurRetry") < retry_at
 print("service sequential order ok")
 PY
 
@@ -253,6 +258,57 @@ if NOCTMAN_SELF_UPDATE_ARCHIVE="$SAME/same.tar.gz" NOCTMAN_SELF_UPDATE_COMPARE="
 fi
 grep -q '^version = "1.2.0"' "$SAME/plugin/plugin.toml"
 rm -rf "$SAME"
+
+echo "== compact compare JSON accepts a descendant =="
+COMPACT=$(mktemp -d)
+mkdir -p "$COMPACT/plugin" "$COMPACT/data" "$COMPACT/src/NoctMan-same/NoctMan"
+cp -a "$ROOT/NoctMan"/. "$COMPACT/plugin/"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.0"' > "$COMPACT/src/NoctMan-same/NoctMan/plugin.toml"
+printf '%s\n' 'marker=new' > "$COMPACT/src/NoctMan-same/NoctMan/marker.txt"
+tar -czf "$COMPACT/same.tar.gz" -C "$COMPACT/src" NoctMan-same
+printf '%s\n' "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" > "$COMPACT/data/installed-commit"
+printf '%s\n' '{"status":"ahead","ahead_by":1,"behind_by":0,"files":[{"filename":"NoctMan/plugin.toml","status":"modified"}]}' > "$COMPACT/ahead.json"
+NOCTMAN_SELF_UPDATE_ARCHIVE="$COMPACT/same.tar.gz" NOCTMAN_SELF_UPDATE_COMPARE="$COMPACT/ahead.json" \
+	sh "$ROOT/NoctMan/self-update.sh" "$COMPACT/plugin" "$COMPACT/data" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+grep -q 'marker=new' "$COMPACT/plugin/marker.txt"
+rm -rf "$COMPACT"
+
+echo "== failed copy restores the backup =="
+RESTORE=$(mktemp -d)
+mkdir -p "$RESTORE/plugin" "$RESTORE/data" "$RESTORE/bin" "$RESTORE/src/NoctMan-new/NoctMan"
+printf '%s\n' 'old' > "$RESTORE/plugin/marker.txt"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.0"' > "$RESTORE/plugin/plugin.toml"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.3.0"' > "$RESTORE/src/NoctMan-new/NoctMan/plugin.toml"
+printf '%s\n' 'new' > "$RESTORE/src/NoctMan-new/NoctMan/marker.txt"
+tar -czf "$RESTORE/new.tar.gz" -C "$RESTORE/src" NoctMan-new
+REAL_CP=$(command -v cp)
+cat > "$RESTORE/bin/cp" <<EOF
+#!/bin/sh
+dest=
+for arg in "\$@"; do
+	dest=\$arg
+done
+case "\$dest" in
+	"$RESTORE/plugin"|"$RESTORE/plugin"/)
+		case " \$* " in
+			*self-update-backup*) exec "$REAL_CP" "\$@" ;;
+		esac
+		echo "simulated copy failure" >&2
+		exit 1
+		;;
+esac
+exec "$REAL_CP" "\$@"
+EOF
+chmod +x "$RESTORE/bin/cp"
+if PATH="$RESTORE/bin:$PATH" NOCTMAN_SELF_UPDATE_ARCHIVE="$RESTORE/new.tar.gz" \
+	sh "$ROOT/NoctMan/self-update.sh" "$RESTORE/plugin" "$RESTORE/data" "cccccccccccccccccccccccccccccccccccccccc"; then
+	echo "broken copy should fail" >&2
+	rm -rf "$RESTORE"
+	exit 1
+fi
+grep -q '^old$' "$RESTORE/plugin/marker.txt"
+grep -q '^version = "1.2.0"' "$RESTORE/plugin/plugin.toml"
+rm -rf "$RESTORE"
 
 echo "== manifest =="
 python3 - <<PY

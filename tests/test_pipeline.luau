@@ -39,6 +39,33 @@ table.insert(order, "yay-finished")
 pipeline.yayFinished(sim)
 assertEq(table.concat(order, ","), "pacman,pacman-finished,yay,yay-finished", "startup scheduled and recheck order")
 
+local retry = pipeline.new()
+pipeline.start(retry)
+pipeline.pacmanFinished(retry)
+pipeline.yayFinished(retry)
+assertEq(pipeline.shouldRetryAur({
+	busy = pipeline.busy(retry),
+	pacmanOk = true,
+	aurOk = false,
+	aurFailed = true,
+	aurError = "yay timed out",
+}), true, "failed yay retries after pacman succeeded")
+assertEq(pipeline.startAurRetry(retry), "yay", "aur retry starts yay without a new pacman check")
+assertEq(retry.pacman, "done", "aur retry keeps pacman finished first")
+assertEq(pipeline.shouldRetryAur({
+	busy = false,
+	pacmanOk = true,
+	aurOk = false,
+	aurFailed = true,
+	aurError = "yay not found; install yay",
+}), false, "missing yay is not retried every tick")
+assertEq(pipeline.shouldRetryAur({
+	busy = true,
+	pacmanOk = true,
+	aurFailed = true,
+	aurError = "yay timed out",
+}), false, "aur retry waits until the current check is idle")
+
 if failed > 0 then
 	error(tostring(failed) .. " pipeline tests failed")
 end

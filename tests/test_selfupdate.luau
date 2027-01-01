@@ -40,6 +40,30 @@ assertEq(selfupdate.shouldInstall({ version = "1.2.0", commit = "newer" }, { ver
 assertEq(selfupdate.shouldInstall({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "zzz", descendant = false }), false, "same-version unrelated commit is refused")
 assertEq(selfupdate.shouldInstall({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "bbb", descendant = true }), true, "same-version descendant commit is installed")
 
+local release = { kind = "release", tag = "v1.2.0", version = "1.2.0", ref = "v1.2.0" }
+local bound = selfupdate.bindRelease(release, "releasecommitsha", "latestmainsha")
+assertEq(bound.ref, "releasecommitsha", "release archive uses the tag commit")
+assertEq(bound.commit, "releasecommitsha", "recorded release commit is the tag commit")
+assertEq(bound.ref == "latestmainsha", false, "release is not labeled with the latest main SHA")
+assertEq(selfupdate.shouldInstall(
+	{ version = "1.2.0", commit = "latestmainsha" },
+	{ version = "1.2.0", ref = "releasecommitsha", commit = "releasecommitsha", descendant = false }
+), false, "newer same-version main is not replaced by an older release")
+assertEq(selfupdate.shouldInstall(
+	{ version = "1.2.0", commit = "installed" },
+	{ version = "1.2.0", ref = "v1.2.0", commit = "releasecommitsha", descendant = true }
+), false, "archive ref and recorded commit must be the same SHA")
+
+assertEq(selfupdate.shouldAdoptRemoteCommit(nil, "1.2.0", "1.2.0"), false, "unknown installed commit is not recorded as current")
+assertEq(selfupdate.shouldInstall(
+	{ version = "1.2.0" },
+	{ version = "1.2.0", ref = "abc", commit = "abc", descendant = true }
+), false, "unknown installed commit does not install a same-version remote")
+assertEq(selfupdate.shouldInstall(
+	{ version = "1.1.1" },
+	{ version = "1.2.0", ref = "abc", commit = "abc" }
+), true, "unknown installed commit still installs a higher version")
+
 local ahead = selfupdate.parseCompare('{"status":"ahead","ahead_by":2,"behind_by":0}')
 assertEq(selfupdate.isDescendant(ahead), true, "compare status ahead is a descendant")
 local behind = selfupdate.parseCompare('{"status":"behind","ahead_by":0,"behind_by":3}')
@@ -47,6 +71,10 @@ assertEq(selfupdate.isDescendant(behind), false, "compare status behind is an ol
 local diverged = selfupdate.parseCompare('{"status":"diverged","ahead_by":1,"behind_by":1}')
 assertEq(selfupdate.isDescendant(diverged), false, "compare status diverged is unrelated")
 assertEq(selfupdate.isDescendant(selfupdate.parseCompare('{"message":"Not Found"}')), false, "missing compare cannot prove ancestry")
+local compact = '{"status":"ahead","ahead_by":1,"behind_by":0,"files":[{"filename":"NoctMan/plugin.toml","status":"modified"}]}'
+local compactCompare = selfupdate.parseCompare(compact)
+assertEq(compactCompare.status, "ahead", "compact compare JSON uses the top-level status")
+assertEq(selfupdate.isDescendant(compactCompare), true, "compact descendant compare is accepted")
 assertEq(selfupdate.CLONE_URL, "https://github.com/LiveDieRepeatDev/NoctMan.git", "clone url")
 
 if failed > 0 then

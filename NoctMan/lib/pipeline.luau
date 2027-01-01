@@ -55,4 +55,29 @@ function M.canStartYay(state)
 	return state ~= nil and state.pacman == "done" and state.yay == "waiting"
 end
 
+-- Retry only the AUR check after pacman already succeeded. Does not start yay
+-- while a pacman check is still running.
+function M.startAurRetry(state)
+	if M.busy(state) then
+		return nil
+	end
+	state.pacman = "done"
+	state.yay = "running"
+	return "yay"
+end
+
+function M.shouldRetryAur(opts)
+	if opts == nil or opts.busy == true or opts.pacmanOk ~= true or opts.aurOk == true then
+		return false
+	end
+	if opts.aurFailed ~= true then
+		return false
+	end
+	local err = opts.aurError or ""
+	if string.find(err, "not found", 1, true) ~= nil then
+		return false
+	end
+	return true
+end
+
 return M

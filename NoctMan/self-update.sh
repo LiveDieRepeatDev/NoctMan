@@ -83,7 +83,22 @@ compare_version() {
 }
 
 WORKDIR=$(mktemp -d)
-trap 'rm -rf "$WORKDIR"' EXIT
+BACKUP="$DATA_DIR/self-update-backup"
+BACKUP_READY=0
+
+cleanup() {
+	status=$?
+	trap - EXIT
+	if [ "$status" -ne 0 ] && [ "$BACKUP_READY" = 1 ] && [ -d "$BACKUP" ]; then
+		rm -rf "$PLUGIN_DIR"
+		mkdir -p "$PLUGIN_DIR"
+		cp -a "$BACKUP"/. "$PLUGIN_DIR"/ || true
+		printf '%s\n' "Restored the previous NoctMan files after a failed update." >&2
+	fi
+	rm -rf "$WORKDIR"
+	exit "$status"
+}
+trap cleanup EXIT
 
 ARCHIVE="$WORKDIR/noctman.tar.gz"
 URL="https://github.com/LiveDieRepeatDev/NoctMan/archive/${REF}.tar.gz"
@@ -146,7 +161,8 @@ if [ -n "$INSTALLED_VERSION" ] && [ -n "$REMOTE_VERSION" ]; then
 			printf '%s\n' "Refusing same-version update: could not prove the remote commit is a descendant." >&2
 			exit 1
 		fi
-		STATUS=$(sed -n 's/.*"status"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$COMPARE_JSON" | head -n 1)
+		# Drop the files array first so a per-file status cannot win on one compact line.
+		STATUS=$(tr -d '\n' < "$COMPARE_JSON" | sed 's/"files"[[:space:]]*:.*//' | sed -n 's/.*"status"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
 		if [ "$STATUS" != "ahead" ]; then
 			printf '%s\n' "Refusing same-version update: remote commit is not a descendant of ${INSTALLED_COMMIT}." >&2
 			exit 1
@@ -154,10 +170,10 @@ if [ -n "$INSTALLED_VERSION" ] && [ -n "$REMOTE_VERSION" ]; then
 	fi
 fi
 
-BACKUP="$DATA_DIR/self-update-backup"
 rm -rf "$BACKUP"
 mkdir -p "$BACKUP" "$DATA_DIR"
 cp -a "$PLUGIN_DIR"/. "$BACKUP"/
+BACKUP_READY=1
 
 # Replace plugin files from the verified archive folder.
 cp -a "$SRC"/. "$PLUGIN_DIR"/

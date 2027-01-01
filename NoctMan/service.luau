@@ -59,12 +59,14 @@ local updateSnapshot = {
 	remoteRef = nil,
 	remoteCommit = nil,
 	remoteDescendant = false,
+	readonlyNotifiedKey = nil,
 	kind = nil,
 	error = nil,
 	checkedAtMs = nil,
 }
 
 local lastSuccessMs = nil
+local aurRetry = false
 local lastOnline = false
 local probing = false
 local deferred = false
@@ -311,8 +313,15 @@ local function finishAurCheck(result)
 		deferred = false
 		aurSnapshot.online = true
 		setAurPhase("ready", nil)
+		aurRetry = false
 		maybeNotifyAur(result.count)
 	else
+		aurRetry = pipeline.shouldRetryAur({
+			pacmanOk = lastPacmanResult ~= nil and lastPacmanResult.ok == true,
+			aurOk = false,
+			aurFailed = true,
+			aurError = result.error,
+		})
 		if aurSnapshot.online then
 			setAurPhase("error", result.error)
 		else
@@ -430,6 +439,17 @@ local function considerChecks(becameOnline)
 		-- Same occasions as the package check: look for a newer NoctMan and
 		-- install it automatically when the copy install is writable.
 		checkSelfUpdate(true)
+	elseif pipeline.shouldRetryAur({
+		busy = pipeline.busy(checkPipeline),
+		pacmanOk = lastPacmanResult ~= nil and lastPacmanResult.ok == true,
+		aurOk = aurSnapshot.phase == "ready",
+		aurFailed = aurRetry,
+		aurError = aurSnapshot.error,
+	}) then
+		if pipeline.startAurRetry(checkPipeline) == "yay" then
+			noctalia.log("noctman check: retrying yay after pacman succeeded")
+			runAurCheck()
+		end
 	end
 end
 
@@ -456,7 +476,7 @@ local function finishRemote(remote)
 		version = updateSnapshot.localVersion,
 		commit = installedCommit(),
 	}
-	if installed.commit == nil and remote.commit ~= nil and selfupdate.compareVersion(remote.version, installed.version) == 0 then
+	if selfupdate.shouldAdoptRemoteCommit(installed.commit, remote.version, installed.version) then
 		recordCommit(remote.commit)
 		installed.commit = remote.commit
 	end
@@ -519,39 +539,51 @@ local function fetchRemoteToml(remote, commitSha)
 	end
 end
 
-local function fetchMainCommit(remote)
+local function fetchCommitAt(url, remote, failure)
 	local launched = noctalia.http({
-		url = selfupdate.COMMIT_URL,
+		url = url,
 		method = "GET",
 		follow_redirects = true,
 		headers = githubHeaders(),
 	}, function(res)
 		if res == nil or res.ok ~= true then
 			selfUpdateChecking = false
-			setUpdatePhase("error", "could not read the latest NoctMan commit")
+			setUpdatePhase("error", failure)
 			return
 		end
 		local parsed = selfupdate.parseCommit(res.body)
 		if parsed == nil then
 			selfUpdateChecking = false
-			setUpdatePhase("error", "GitHub did not return a NoctMan commit")
+			setUpdatePhase("error", failure)
 			return
 		end
-		if remote == nil then
-			remote = parsed
+		local bound = nil
+		if remote ~= nil and remote.kind == "release" then
+			-- The archive and the recorded commit are the release tag's SHA,
+			-- never the latest commit on main.
+			bound = selfupdate.bindRelease(remote, parsed.sha, nil)
 		else
-			remote.commit = parsed.sha
-			if remote.kind ~= "release" then
-				remote.ref = parsed.sha
-				remote.sha = parsed.sha
-			end
+			bound = selfupdate.bindCommit(parsed.sha)
 		end
-		fetchRemoteToml(remote, parsed.sha)
+		if bound == nil then
+			selfUpdateChecking = false
+			setUpdatePhase("error", failure)
+			return
+		end
+		fetchRemoteToml(bound, bound.commit)
 	end)
 	if not launched then
 		selfUpdateChecking = false
-		setUpdatePhase("error", "could not start the NoctMan commit request")
+		setUpdatePhase("error", failure)
 	end
+end
+
+local function fetchMainCommit()
+	fetchCommitAt(selfupdate.COMMIT_URL, nil, "could not read the latest NoctMan commit")
+end
+
+local function fetchReleaseCommit(release)
+	fetchCommitAt(selfupdate.commitRefUrl(release.tag), release, "could not read the NoctMan release commit")
 end
 
 checkSelfUpdate = function(force)
@@ -577,7 +609,7 @@ checkSelfUpdate = function(force)
 		if res ~= nil and res.ok == true then
 			local release = selfupdate.parseRelease(res.body)
 			if release ~= nil then
-				fetchMainCommit(release)
+				fetchReleaseCommit(release)
 				return
 			end
 		end
@@ -621,8 +653,13 @@ applySelfUpdate = function()
 	local probe = pluginDir .. "/.noctman-write-test"
 	local wrote = noctalia.writeFile(probe, "ok\n")
 	if not wrote then
+		local noticeKey = tostring(updateSnapshot.remoteVersion or "") .. "|" .. tostring(updateSnapshot.remoteCommit or updateSnapshot.remoteRef or "")
 		setUpdatePhase("error", noctalia.tr("panel.self_update_readonly"))
-		noctalia.notify(noctalia.tr("title"), noctalia.tr("panel.self_update_readonly"))
+		if updateSnapshot.readonlyNotifiedKey ~= noticeKey then
+			updateSnapshot.readonlyNotifiedKey = noticeKey
+			publishUpdate()
+			noctalia.notify(noctalia.tr("title"), noctalia.tr("panel.self_update_readonly"))
+		end
 		return
 	end
 	noctalia.removeFile(probe)
@@ -800,6 +837,8 @@ do
 				updateSnapshot.remoteVersion = decoded.remoteVersion
 				updateSnapshot.remoteRef = decoded.remoteRef
 				updateSnapshot.remoteCommit = decoded.remoteCommit
+				updateSnapshot.remoteDescendant = decoded.remoteDescendant == true
+				updateSnapshot.readonlyNotifiedKey = decoded.readonlyNotifiedKey
 				updateSnapshot.kind = decoded.kind
 				updateSnapshot.checkedAtMs = decoded.checkedAtMs
 				if decoded.phase == "ready" or decoded.phase == "error" or decoded.phase == "updated" then
