@@ -36,6 +36,7 @@ assertEq(selfupdate.isNewer({ version = "1.2.0", commit = "aaa" }, { version = "
 assertEq(selfupdate.isDowngrade("1.2.0", "1.1.1"), true, "1.1.1 is a downgrade from 1.2.0")
 assertEq(selfupdate.shouldInstall({ version = "1.2.0", commit = "aaa" }, { version = "1.1.1", commit = "6fb13f3" }), false, "do not install an older remote version")
 assertEq(selfupdate.shouldInstall({ version = "1.1.1" }, { version = "1.2.0", commit = "abc" }), true, "install a newer remote version")
+assertEq(selfupdate.shouldInstall({ version = "1.2.0" }, { version = "1.2.1", commit = "fix" }), true, "unknown commit still installs a higher patch version")
 assertEq(selfupdate.shouldInstall({ version = "1.2.0", commit = "newer" }, { version = "1.2.0", commit = "older", descendant = false }), false, "same-version older commit is refused")
 assertEq(selfupdate.shouldInstall({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "zzz", descendant = false }), false, "same-version unrelated commit is refused")
 assertEq(selfupdate.shouldInstall({ version = "1.2.0", commit = "aaa" }, { version = "1.2.0", commit = "bbb", descendant = true }), true, "same-version descendant commit is installed")

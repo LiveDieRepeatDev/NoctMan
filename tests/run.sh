@@ -232,14 +232,14 @@ if NOCTMAN_SELF_UPDATE_ARCHIVE="$DOWN/old.tar.gz" sh "$ROOT/NoctMan/self-update.
 	rm -rf "$DOWN"
 	exit 1
 fi
-grep -q '^version = "1.2.0"' "$DOWN/plugin/plugin.toml"
+grep -q '^version = "1.2.1"' "$DOWN/plugin/plugin.toml"
 rm -rf "$DOWN"
 
 echo "== refuse same-version older or unrelated commit =="
 SAME=$(mktemp -d)
 mkdir -p "$SAME/plugin" "$SAME/data" "$SAME/src/NoctMan-same/NoctMan"
 cp -a "$ROOT/NoctMan"/. "$SAME/plugin/"
-printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.0"' > "$SAME/src/NoctMan-same/NoctMan/plugin.toml"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.1"' > "$SAME/src/NoctMan-same/NoctMan/plugin.toml"
 tar -czf "$SAME/same.tar.gz" -C "$SAME/src" NoctMan-same
 printf '%s\n' "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" > "$SAME/data/installed-commit"
 printf '%s\n' '{"status":"behind","ahead_by":0,"behind_by":2}' > "$SAME/behind.json"
@@ -256,14 +256,14 @@ if NOCTMAN_SELF_UPDATE_ARCHIVE="$SAME/same.tar.gz" NOCTMAN_SELF_UPDATE_COMPARE="
 	rm -rf "$SAME"
 	exit 1
 fi
-grep -q '^version = "1.2.0"' "$SAME/plugin/plugin.toml"
+grep -q '^version = "1.2.1"' "$SAME/plugin/plugin.toml"
 rm -rf "$SAME"
 
 echo "== compact compare JSON accepts a descendant =="
 COMPACT=$(mktemp -d)
 mkdir -p "$COMPACT/plugin" "$COMPACT/data" "$COMPACT/src/NoctMan-same/NoctMan"
 cp -a "$ROOT/NoctMan"/. "$COMPACT/plugin/"
-printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.0"' > "$COMPACT/src/NoctMan-same/NoctMan/plugin.toml"
+printf '%s\n' 'id = "caleb/pacman-updates"' 'name = "NoctMan"' 'version = "1.2.1"' > "$COMPACT/src/NoctMan-same/NoctMan/plugin.toml"
 printf '%s\n' 'marker=new' > "$COMPACT/src/NoctMan-same/NoctMan/marker.txt"
 tar -czf "$COMPACT/same.tar.gz" -C "$COMPACT/src" NoctMan-same
 printf '%s\n' "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" > "$COMPACT/data/installed-commit"
@@ -356,7 +356,7 @@ manifest = tomllib.loads((root / "plugin.toml").read_text())
 assert manifest["id"] == "caleb/pacman-updates"
 assert manifest["name"] == "NoctMan"
 assert manifest["plugin_api"] == 48
-assert manifest["version"] == "1.2.0"
+assert manifest["version"] == "1.2.1"
 assert len(manifest["widget"]) == 1
 assert manifest["widget"][0]["id"] == "widget"
 assert not any(w["id"] == "aur" for w in manifest["widget"])
